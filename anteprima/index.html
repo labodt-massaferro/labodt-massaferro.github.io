@@ -79,7 +79,7 @@ body.menu-open{overflow:hidden}
 .hero{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);min-height:min(640px,82vh);border-bottom:1px solid var(--line)}
 .hpanel{position:relative;background:var(--panel);clip-path:polygon(0 0,100% 0,calc(100% - 96px) 100%,0 100%);display:grid;place-items:center;padding-right:70px;overflow:hidden}
 .hpanel .mono{width:min(190px,40%);height:auto}
-.hpanel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hpanel .fz{position:absolute;inset:0}
 .htext{display:flex;flex-direction:column;justify-content:center;padding:clamp(36px,5vw,72px) max(5vw,20px) clamp(36px,5vw,72px) clamp(12px,3vw,40px);max-width:680px}
 .hero h1{font-size:clamp(34px,4.6vw,56px);font-weight:700}
 .hero p.sub{color:var(--mute);font-size:18px;margin-top:18px;max-width:52ch}
@@ -105,7 +105,7 @@ body.menu-open{overflow:hidden}
 .guided .eyebrow{color:#C9C9C6}
 .gfig:has(img[hidden]){display:none}
 .gtop:has(.gfig img[hidden]){grid-template-columns:minmax(0,1fr)}
-.gfig img{width:100%;max-height:460px;object-fit:cover;display:block;clip-path:polygon(40px 0,100% 0,calc(100% - 40px) 100%,0 100%)}
+.gfig{overflow:hidden;clip-path:polygon(40px 0,100% 0,calc(100% - 40px) 100%,0 100%)}.gfig img{width:100%;max-height:460px;object-fit:cover;display:block}
 .gsteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:40px}
 .gstep{background:#1c1c1c;border-top:2px solid #fff;padding:20px}
 .gstep .gimg{width:calc(100% + 40px);margin:-20px -20px 16px;aspect-ratio:4/3;object-fit:cover;display:block;background:#333}
@@ -170,6 +170,8 @@ body.menu-open{overflow:hidden}
 footer{background:var(--panel);color:#C9C9C6;padding:32px max(5vw,16px);font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:16px 24px;justify-content:space-between;align-items:center}
 footer .fb{display:flex;align-items:center;gap:14px}
+/* foto: il riquadro taglia, la foto dentro è spostata (object-position) e ingrandita (scale) come scelto in «Foto del sito» */
+.fz{overflow:hidden;display:block;position:relative}.fz>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.fz:has(>img[hidden]){display:none}
 .insta-ok{grid-column:1/-1;padding:22px;background:#fff;border:1px solid #ddd;display:flex;flex-direction:column;gap:14px;align-items:flex-start}.insta-ok p{margin:0;max-width:60ch}
 </style>
 </head>
@@ -219,7 +221,7 @@ footer .fb{display:flex;align-items:center;gap:14px}
 <section class="hero">
   <div class="hpanel">
     <svg class="mono" viewBox="0 0 130 180" width="190" height="263" aria-hidden="true"><use href="#monoP" fill="#ffffff"/><use href="#monoM" stroke="#111111"/></svg>
-    <img data-foto="apertura" alt="Lavoro del laboratorio" hidden>
+    <div class="fz"><img data-foto="apertura" alt="Lavoro del laboratorio" hidden></div>
   </div>
   <div class="htext">
     <div class="eyebrow"><svg class="flag" viewBox="0 0 33 22.1" width="21" height="14" role="img" aria-label="Bandiera italiana"><use href="#flag"/></svg>FINALE LIGURE (SV)</div>
@@ -257,11 +259,11 @@ footer .fb{display:flex;align-items:center;gap:14px}
     </div>
 
     <div class="gsteps">
-      <div class="gstep"><img class="gimg" data-foto="passo1" alt="Scansione della situazione attuale" loading="lazy" hidden><span class="n">1</span><h3>Raccolta dati</h3><p>Lo studio ci invia la CBCT, la scansione intraorale delle arcate e le foto del paziente, con e senza apribocca, in posizione frontale, laterale destra e laterale sinistra.</p></div>
-      <div class="gstep"><img class="gimg" data-foto="passo2" alt="Wax-up diagnostico digitale" loading="lazy" hidden><span class="n">2</span><h3>Wax-up diagnostico</h3><p>Realizziamo la ceratura diagnostica del risultato protesico.</p></div>
-      <div class="gstep"><img class="gimg" data-foto="passo3" alt="Componenti protesiche sugli impianti pianificati" loading="lazy" hidden><span class="n">3</span><h3>Pianificazione del clinico</h3><p>Il clinico pianifica gli impianti, noi lo assistiamo nella scelta delle componenti protesiche.</p></div>
-      <div class="gstep"><img class="gimg" data-foto="passo4" alt="Dima chirurgica" loading="lazy" hidden><span class="n">4</span><h3>Dima chirurgica</h3><p>Progettiamo e realizziamo la dima sulla pianificazione approvata dal clinico.</p></div>
-      <div class="gstep"><img class="gimg" data-foto="passo5" alt="Progetto del manufatto protesico" loading="lazy" hidden><span class="n">5</span><h3>Manufatto protesico</h3><p>Progettiamo e realizziamo la protesi, coerente con il wax-up di partenza.</p></div>
+      <div class="gstep"><div class="gimg fz"><img data-foto="passo1" alt="Scansione della situazione attuale" loading="lazy" hidden></div><span class="n">1</span><h3>Raccolta dati</h3><p>Lo studio ci invia la CBCT, la scansione intraorale delle arcate e le foto del paziente, con e senza apribocca, in posizione frontale, laterale destra e laterale sinistra.</p></div>
+      <div class="gstep"><div class="gimg fz"><img data-foto="passo2" alt="Wax-up diagnostico digitale" loading="lazy" hidden></div><span class="n">2</span><h3>Wax-up diagnostico</h3><p>Realizziamo la ceratura diagnostica del risultato protesico.</p></div>
+      <div class="gstep"><div class="gimg fz"><img data-foto="passo3" alt="Componenti protesiche sugli impianti pianificati" loading="lazy" hidden></div><span class="n">3</span><h3>Pianificazione del clinico</h3><p>Il clinico pianifica gli impianti, noi lo assistiamo nella scelta delle componenti protesiche.</p></div>
+      <div class="gstep"><div class="gimg fz"><img data-foto="passo4" alt="Dima chirurgica" loading="lazy" hidden></div><span class="n">4</span><h3>Dima chirurgica</h3><p>Progettiamo e realizziamo la dima sulla pianificazione approvata dal clinico.</p></div>
+      <div class="gstep"><div class="gimg fz"><img data-foto="passo5" alt="Progetto del manufatto protesico" loading="lazy" hidden></div><span class="n">5</span><h3>Manufatto protesico</h3><p>Progettiamo e realizziamo la protesi, coerente con il wax-up di partenza.</p></div>
     </div>
 
     <p class="note" style="margin-top:16px">Testi di esempio: li rivediamo insieme sul vostro modo di lavorare.</p>
@@ -315,7 +317,7 @@ footer .fb{display:flex;align-items:center;gap:14px}
       <p>Uniamo la precisione degli strumenti digitali alla cura della rifinitura manuale, seguendo ogni lavoro dall'arrivo della scansione alla consegna.</p>
     </div>
     <div class="facts">
-      <img class="chifoto" data-foto="chisiamo" alt="Il laboratorio" hidden>
+      <div class="chifoto fz"><img data-foto="chisiamo" alt="Il laboratorio" hidden></div>
       <div class="logobox" role="img" aria-label="Logo Laboratorio Odontotecnico Massaferro Maurizio"><svg class="mono" viewBox="0 0 130 180" width="70" height="97" aria-hidden="true"><use href="#monoP" fill="#111111"/><use href="#monoM" stroke="#ffffff"/></svg><span class="wm"><span class="l1">Laboratorio Odontotecnico <svg class="flag" viewBox="0 0 33 22.1" width="15" height="10" role="img" aria-label="Bandiera italiana"><use href="#flag"/></svg></span><b>MASSAFERRO</b><span class="l3">MAURIZIO</span></span></div>
       <div class="fact"><b>Esperienza trentennale</b><span>Trent'anni di lavoro al fianco degli studi dentistici.</span></div>
       <div class="fact"><b>Centro CAD-CAM e prototipazione 3D</b><span>Scansione, fresaggio e stampa 3D in laboratorio.</span></div>
@@ -432,14 +434,16 @@ footer .fb{display:flex;align-items:center;gap:14px}
     $("galNota").textContent = "Qui compariranno da sole le ultime foto del profilo Instagram.";
   };
   // foto delle sezioni, scelte dall'editor
-  const applicaFoto = mappa => {
+  const applicaFoto = (mappa, inq = {}) => {
     document.querySelectorAll("[data-foto]").forEach(img => {
       const url = mappa[img.dataset.foto];
-      if (url) { img.src = url; img.hidden = false; const ico = img.nextElementSibling; if (ico && ico.classList.contains("ico")) ico.hidden = true; }
+      if (url) { img.src = url; img.hidden = false; const box = img.parentElement.classList.contains("fz") ? img.parentElement : img, ico = box.nextElementSibling; if (ico && ico.classList.contains("ico")) ico.hidden = true; }
+      const q = inq[img.dataset.foto];   /* inquadratura: punto da tenere al centro e ingrandimento */
+      if (q) { img.style.objectPosition = q.x + "% " + q.y + "%"; img.style.transformOrigin = q.x + "% " + q.y + "%"; img.style.transform = q.z > 1 ? "scale(" + q.z + ")" : ""; }
     });
     if (mappa.apertura) document.querySelector(".hpanel .mono").style.display = "none";
   };
-  if (LAB.backendUrl && !anteprima) fetch(LAB.backendUrl + "?tipo=foto").then(r => r.json()).then(d => applicaFoto(d.foto || {})).catch(() => {});
+  if (LAB.backendUrl && !anteprima) fetch(LAB.backendUrl + "?tipo=foto").then(r => r.json()).then(d => applicaFoto(d.foto || {}, d.inq || {})).catch(() => {});
 
   const caricaInsta = () => fetch(LAB.backendUrl + "?tipo=instagram").then(r => r.json()).then(d => {
     const foto = (d.foto || []).slice(0, 12);
@@ -470,7 +474,7 @@ footer .fb{display:flex;align-items:center;gap:14px}
   $("sistemi").innerHTML = LAB.sistemi.map(s => `<div>${s}</div>`).join("");
   $("servizi").innerHTML = LAB.servizi.map(s => `
     <article class="card">
-      <img class="cimg" data-foto="${s.foto}" alt="${s.t}" loading="lazy" hidden><span class="ico">${icon(s.i)}</span>
+      <div class="cimg fz"><img data-foto="${s.foto}" alt="${s.t}" loading="lazy" hidden></div><span class="ico">${icon(s.i)}</span>
       <h3>${s.t}</h3><p>${s.d}</p>
       <ul>${s.tag.map(t => `<li>${t}</li>`).join("")}</ul>
     </article>`).join("");

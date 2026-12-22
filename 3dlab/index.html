@@ -2399,14 +2399,14 @@ function shareModal() {
   const imgs = S.images.map(i => `<label class="chk"><input type="checkbox" data-i="${i.id}" ${S.activeImage === i ? 'checked' : ''}> 📷 ${i.name}</label>`).join('');
   box.innerHTML = `<h2>Condividi con un link</h2>
     <p class="info">I file vengono cifrati sul tuo computer: chi non ha il link non può aprirli, neanche Google. Il link scade da solo.</p>
-    ${c.url && c.token ? '' : `<div class="props" style="margin-bottom:10px"><b>Primo utilizzo</b><p class="info">Inserisci l'indirizzo dello script "3DLab condivisione" e il codice di caricamento (li trovi seguendo le istruzioni dello script).</p></div>`}
+    ${c.url && c.token ? '' : `<div class="props" id="shPrimo" style="margin-bottom:10px"><b>Primo utilizzo</b><p class="info">Inserisci l'indirizzo dello script "3DLab condivisione" e il codice di caricamento (li trovi seguendo le istruzioni dello script).</p></div>`}
     <span class="lbl">Titolo (senza cognome del paziente)</span><input id="shTitle" value="Mock-up estetico" style="width:100%;padding:7px 9px;border:1px solid var(--bd);border-radius:10px;background:var(--fld)">
     <span class="lbl" id="shToL">A chi lo mandi (studi e dentisti della Rubrica)</span><select id="shTo" style="width:100%"><option value="">Caricamento della Rubrica…</option></select>
     <p class="info" id="shLogoInfo" style="margin:4px 0 0"></p>
     <div class="sub">Cosa condividere</div><div style="max-height:150px;overflow:auto">${objs}${imgs}</div>
     <label class="chk"><input type="checkbox" id="shView" checked> Includi la vista attuale (inquadratura, luce, foto sovrapposta)</label>
     <div class="row"><label>Scadenza</label><select id="shDays"><option value="7">7 giorni</option><option value="30" selected>30 giorni</option><option value="90">90 giorni</option></select></div>
-    <details ${c.url && c.token ? '' : 'open'} style="margin:8px 0"><summary style="cursor:pointer;color:var(--mu)">Impostazioni del servizio</summary>
+    <details id="shImp" ${c.url && c.token ? '' : 'open'} style="margin:8px 0"><summary style="cursor:pointer;color:var(--mu)">Impostazioni del servizio</summary>
       <span class="lbl">Indirizzo dello script (…/exec)</span><input id="shUrl" value="${c.url || ''}" placeholder="https://script.google.com/macros/s/…/exec" style="width:100%;padding:7px 9px;border:1px solid var(--bd);border-radius:10px;background:var(--fld)">
       <span class="lbl">Codice di caricamento</span><input id="shTok" value="${c.token || ''}" type="password" style="width:100%;padding:7px 9px;border:1px solid var(--bd);border-radius:10px;background:var(--fld)">
       <span class="lbl">Indirizzo pubblico di 3DLab (pagina del sito che apre i link)</span><input id="shPub" value="${c.pub || ''}" placeholder="${defaultPub() || 'https://…/3DLab.html'}" style="width:100%;padding:7px 9px;border:1px solid var(--bd);border-radius:10px;background:var(--fld)">
@@ -2416,6 +2416,12 @@ function shareModal() {
     <div class="row btns" style="justify-content:flex-end;margin-top:10px"><button data-close>Chiudi</button><button id="shGo" class="primary">Crea link</button></div>`;
   box.querySelector('[data-close]').onclick = () => m.classList.add('hidden');
   rubCarica();
+  /* dentro la superApp il servizio si imposta da solo: è il Sito backend (22/12/2026) */
+  if (GS() && (!c.url || !c.token)) gsCall('tdl_condivisione').then(r => {
+    if (!r || !r.url || !r.token || !$('#shUrl')) return;
+    $('#shUrl').value = r.url; $('#shTok').value = r.token; SHARE.save(Object.assign({}, SHARE.cfg(), { url: r.url, token: r.token }));
+    if ($('#shPrimo')) $('#shPrimo').remove(); if ($('#shImp')) $('#shImp').open = false;
+  }).catch(() => { });
   const saveCfg = () => { const n = { url: $('#shUrl').value.trim(), token: $('#shTok').value.trim(), pub: $('#shPub').value.trim() }; SHARE.save(n); return n; };
   $('#shList').onclick = async () => {
     const cf = saveCfg(); if (!cf.url || !cf.token) return toast('Inserisci indirizzo e codice.', 'err');

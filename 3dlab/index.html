@@ -209,12 +209,12 @@ body.viewer #pName{pointer-events:none;border-color:transparent;background:trans
 /* telefono (21/12/2026): visualizzatore semplice. Si guarda, si accendono/spengono le parti, si cambiano nome, colore, materiale e opacità.
    Niente strumenti (freeforming, monconi, tagli...), niente foto e allineamento, niente salvataggi o condivisioni: quelli si fanno dal computer. */
 body.mob:not(.viewer) #app{grid-template-columns:0 1fr}
-body.mob #toolPanel,body.mob #layoutSeg,body.mob #secImg,body.mob #btnShare,body.mob #btnShot,body.mob #btnHelp,body.mob #btnDlVis,body.mob #btnDelVis,
-body.mob #pProject,body.mob #pNoTex,body.mob #pExport,body.mob #pDelete,body.mob #casoNuova,body.mob #casoSalva,body.mob #help{display:none!important}
-body.mob #tools{visibility:hidden;padding:0;border:0;overflow:hidden;width:0}   /* NON display:none: la barra deve restare nella griglia, altrimenti la vista 3D finisce nella colonna larga 0 */
-body.mob #stage{grid-column:2}
-body.mob #objProps .row,body.mob #objProps input{touch-action:manipulation}
-body.mob #pOpacity{height:28px}
+body.mob:not(.viewer) #toolPanel,body.mob:not(.viewer) #layoutSeg,body.mob:not(.viewer) #secImg,body.mob:not(.viewer) #btnShare,body.mob:not(.viewer) #btnShot,body.mob:not(.viewer) #btnHelp,body.mob:not(.viewer) #btnDlVis,body.mob:not(.viewer) #btnDelVis,
+body.mob:not(.viewer) #pProject,body.mob:not(.viewer) #pNoTex,body.mob:not(.viewer) #pExport,body.mob:not(.viewer) #pDelete,body.mob:not(.viewer) #casoNuova,body.mob:not(.viewer) #casoSalva,body.mob:not(.viewer) #help{display:none!important}
+body.mob:not(.viewer) #tools{visibility:hidden;padding:0;border:0;overflow:hidden;width:0}   /* NON display:none: la barra deve restare nella griglia, altrimenti la vista 3D finisce nella colonna larga 0 */
+body.mob:not(.viewer) #stage{grid-column:2}
+body.mob:not(.viewer) #objProps .row,body.mob:not(.viewer) #objProps input{touch-action:manipulation}
+body.mob:not(.viewer) #pOpacity{height:28px}
 </style>
 </head>
 <body>
@@ -1065,12 +1065,13 @@ const MOB = matchMedia('(max-width:820px)');
 function modoMobile() {
   const m = MOB.matches; document.body.classList.toggle('mob', m);
   if (!m) return;
+  if (document.body.classList.contains('viewer')) return;   /* pagina dei link condivisi: foto e viste come le ha scelte il laboratorio */
   try { if (S.tool && S.tool !== 'orbit') setTool('orbit'); if (S.layout && S.layout !== '3d') setLayout('3d'); } catch (e) {}
 }
 MOB.addEventListener ? MOB.addEventListener('change', modoMobile) : MOB.addListener(modoMobile);
 setTimeout(modoMobile, 0);
 function setLayout(l) {
-  if (document.body.classList.contains('mob')) l = '3d';   /* telefono: solo la vista 3D */
+  if (document.body.classList.contains('mob') && !document.body.classList.contains('viewer')) l = '3d';   /* telefono: solo la vista 3D (non nella pagina dei link condivisi: lì si vedono anche le foto) */
   if ((l === 'photo' || l === 'side') && !S.images.length) toast('Carica una foto (JPG/PNG) per questa vista.');
   if (l === '3df' && !S.photoCam) { toast('Prima allinea la foto ai modelli (strumento Allinea foto).'); l = '3d'; }
   S.layout = l;
@@ -2555,9 +2556,11 @@ function applyPhotoCam() {
     /* Foto in 3D: camera libera con lo stesso angolo di campo della foto; la foto è un pannello nella scena (fotoPiano) */
     const im = S.images.find(i => i.id === S.photoCam.img); if (im && S.activeImage !== im) S.activeImage = im;
     const r = photoRect();   /* stessa inquadratura della vista Foto (zoom/spostamento compresi): si passa dall'una all'altra senza salti */
-    camera.fov = S.photoCam.fov; camera.aspect = r.w / r.h; camera.setViewOffset(r.w, r.h, -r.x, -r.y, W, H); camera.updateProjectionMatrix(); PA.coupled = false; PA.f3d = true; controls.zoomToCursor = true;
+    camera.fov = S.photoCam.fov; camera.aspect = r.w / r.h; camera.setViewOffset(r.w, r.h, -r.x, -r.y, W, H);
+    { const dd = camera.position.distanceTo(controls.target) || 100; camera.near = Math.max(0.1, dd / 200); camera.far = Math.max(camera.far, dd * 60); }   /* la foto sta lontana: il limite di vista deve arrivarci anche zoomando indietro */
+    camera.updateProjectionMatrix(); PA.coupled = false; PA.f3d = true; controls.zoomToCursor = false; controls.enableZoom = false;
   } else if (PA.coupled || PA.f3d) {
-    controls.zoomToCursor = false;
+    controls.zoomToCursor = false; controls.enableZoom = true;
     camera.clearViewOffset(); camera.aspect = W / H; camera.fov = 35; camera.updateProjectionMatrix(); PA.coupled = false; PA.f3d = false;
   }
   const b3 = $('#layoutSeg [data-l="3df"]'); if (b3) b3.classList.toggle('hidden', !S.photoCam);
@@ -2943,6 +2946,19 @@ addEventListener('pointermove', e => {
   controls.update(); dirty();
 });
 addEventListener('pointerup', e => { if (perno && e.pointerId === perno.id) perno = null; });
+/* Foto in 3D: zoom verso il punto sotto il mouse (sostituisce lo zoom dell'orbita, che con l'inquadratura della foto faceva sparire tutto) */
+pane3d.addEventListener('wheel', e => {
+  if (S.layout !== '3df') return;
+  e.preventDefault(); e.stopPropagation();
+  const p = puntoSotto(e), f = (e.deltaY || e.deltaX) < 0 ? 0.85 : 1 / 0.85;
+  const d = camera.position.distanceTo(p); if (f < 1 && d * f < 3) return;   /* non si entra nel modello */
+  if (f > 1 && d * f > 3000) return;
+  camera.position.sub(p).multiplyScalar(f).add(p);
+  controls.target.sub(p).multiplyScalar(f).add(p);
+  const dt = camera.position.distanceTo(controls.target);
+  camera.near = Math.max(0.1, Math.min(dt, d * f) / 100); camera.far = Math.max(dt, d * f) * 60; camera.updateProjectionMatrix();
+  controls.update(); dirty();
+}, { capture: true, passive: false });
 addEventListener('pointercancel', e => { if (perno && e.pointerId === perno.id) perno = null; });
 function vai3D() {
   savePhotoPose(); S.layout = '3df'; $('#stage').className = 'l-3df';

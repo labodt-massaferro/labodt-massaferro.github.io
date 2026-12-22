@@ -2255,8 +2255,12 @@ async function decrypt(u8, keyStr) {
 }
 
 /* ---------- invio del link: email dalla Rubrica della superApp (gli indirizzi si aggiungono solo in Rubrica), WhatsApp dal telefono ---------- */
-const GS = () => { try { return typeof google !== 'undefined' && google.script && google.script.run ? google.script.run : null; } catch (e) { return null; } };
-const gsCall = (fn, ...a) => new Promise((ok, no) => { const r = GS(); if (!r) return no(new Error('Rubrica non disponibile qui')); r.withSuccessHandler(ok).withFailureHandler(e => no(new Error(e && e.message || e)))[fn](...a); });
+/* server della superApp: diretto (3DLab aperto da solo, ?pagina=3dlab) oppure tramite la superApp (3DLab dentro la superApp:
+   la cornice di 3DLab non ha google.script.run, la superApp fa da tramite con TDL_RUN, solo funzioni tdl_*) — 22/12/2026 */
+const PRUN = () => { try { return window.parent !== window && window.parent.TDL_RUN ? window.parent.TDL_RUN : null; } catch (e) { return null; } };
+const GS = () => { try { if (typeof google !== 'undefined' && google.script && google.script.run) return google.script.run; } catch (e) { } return PRUN() ? 'tramite' : null; };
+const gsCall = (fn, ...a) => new Promise((ok, no) => { const r = GS(); if (!r) return no(new Error('Il server della superApp non è raggiungibile da qui'));
+  if (r === 'tramite') return PRUN()(fn, a, ok, e => no(new Error(e && e.message || e))); r.withSuccessHandler(ok).withFailureHandler(e => no(new Error(e && e.message || e)))[fn](...a); });
 let RUB = null;
 const escH = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function rubOpzioni() {

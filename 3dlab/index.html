@@ -2417,11 +2417,13 @@ function shareModal() {
   box.querySelector('[data-close]').onclick = () => m.classList.add('hidden');
   rubCarica();
   /* dentro la superApp il servizio si imposta da solo: è il Sito backend (22/12/2026) */
-  if (GS() && (!c.url || !c.token)) gsCall('tdl_condivisione').then(r => {
-    if (!r || !r.url || !r.token || !$('#shUrl')) return;
+  const primoMsg = t => { const b = $('#shPrimo'); if (b) b.querySelector('p').innerHTML = t; };
+  if (GS() && (!c.url || !c.token)) { primoMsg('Impostazione automatica del servizio in corso…'); gsCall('tdl_condivisione').then(r => {
+    if (!$('#shUrl')) return;
+    if (!r || !r.url || !r.token) return primoMsg('Il servizio non si è impostato da solo: la superApp non è collegata al Sito backend. Collegalo dalla sezione <b>Foto del sito</b> della superApp, poi riapri Condividi.');
     $('#shUrl').value = r.url; $('#shTok').value = r.token; SHARE.save(Object.assign({}, SHARE.cfg(), { url: r.url, token: r.token }));
     if ($('#shPrimo')) $('#shPrimo').remove(); if ($('#shImp')) $('#shImp').open = false;
-  }).catch(() => { });
+  }).catch(e => primoMsg('Il servizio non si è impostato da solo. Errore: <b>' + escH(e.message || e) + '</b>')); }
   const saveCfg = () => { const n = { url: $('#shUrl').value.trim(), token: $('#shTok').value.trim(), pub: $('#shPub').value.trim() }; SHARE.save(n); return n; };
   $('#shList').onclick = async () => {
     const cf = saveCfg(); if (!cf.url || !cf.token) return toast('Inserisci indirizzo e codice.', 'err');

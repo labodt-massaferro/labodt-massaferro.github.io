@@ -210,10 +210,11 @@ body.viewer #pName{pointer-events:none;border-color:transparent;background:trans
 /* telefono (21/12/2026): visualizzatore semplice. Si guarda, si accendono/spengono le parti, si cambiano nome, colore, materiale e opacità.
    Niente strumenti (freeforming, monconi, tagli...), niente foto e allineamento, niente salvataggi o condivisioni: quelli si fanno dal computer. */
 body.mob:not(.viewer) #app{grid-template-columns:0 1fr}
-body.mob:not(.viewer) #toolPanel,body.mob:not(.viewer) #layoutSeg,body.mob:not(.viewer) #secImg,body.mob:not(.viewer) #btnShare,body.mob:not(.viewer) #btnShot,body.mob:not(.viewer) #btnHelp,body.mob:not(.viewer) #btnDlVis,body.mob:not(.viewer) #btnDelVis,
+body.mob:not(.viewer) #toolPanel:not(.dg),body.mob:not(.viewer) #layoutSeg,body.mob:not(.viewer) #secImg,body.mob:not(.viewer) #btnShare,body.mob:not(.viewer) #btnShot,body.mob:not(.viewer) #btnHelp,body.mob:not(.viewer) #btnDlVis,body.mob:not(.viewer) #btnDelVis,
 body.mob:not(.viewer) #pProject,body.mob:not(.viewer) #pNoTex,body.mob:not(.viewer) #pExport,body.mob:not(.viewer) #pDelete,body.mob:not(.viewer) #casoNuova,body.mob:not(.viewer) #casoSalva,body.mob:not(.viewer) #help{display:none!important}
 body.mob:not(.viewer) #tools{visibility:hidden;padding:0;border:0;overflow:hidden;width:0}   /* NON display:none: la barra deve restare nella griglia, altrimenti la vista 3D finisce nella colonna larga 0 */
 body.mob:not(.viewer) #stage{grid-column:2}
+body.mob:not(.viewer) #toolPanel.dg{left:8px;right:8px;width:auto;top:auto;bottom:8px;max-height:45%}
 body.mob:not(.viewer) #objProps .row,body.mob:not(.viewer) #objProps input{touch-action:manipulation}
 body.mob:not(.viewer) #pOpacity{height:28px}
 </style>
@@ -252,6 +253,7 @@ body.mob:not(.viewer) #pOpacity{height:28px}
         <input id="pName" style="width:100%;padding:6px 8px;border:1px solid var(--bd);border-radius:10px;background:var(--card)">
         <span class="lbl hide-v">Materiale</span>
         <div class="chips hide-v" id="pMat"></div>
+        <button id="pDenti" class="hide-v" type="button" style="margin-top:6px;width:100%" title="Riconosce da solo denti e gengiva e permette di correggere a pennello">🦷 Denti e gengiva automatico</button>
         <span class="lbl hide-v">Colore</span>
         <div id="pCol" class="hide-v"><div class="sw" id="pSw"></div></div>
         <div id="pShade" class="hidden hide-v">
@@ -1157,6 +1159,7 @@ function updateObjInfo() {
 }
 $('#pName').oninput = e => { const ob = S.selected; if (!ob) return; ob.name = e.target.value.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Oggetto'; const it = $('#objList .it.sel .nm'); if (it) { it.textContent = ob.name; it.title = ob.name; } };
 $('#pName').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('#pDenti').onclick = () => { if (!S.selected) return; setTool('denti'); if (!S.selected._dgPronto) { if (S.selected._dgFix) S.selected._dgFix.fill(255); dgRiconosci(S.selected); } };
 pMat.onclick = e => { const b = e.target.closest('[data-m]'); const ob = S.selected; if (!b || !ob) return; ob.preset = b.dataset.m; const p = PRESETS[ob.preset]; ob.color = p.color; ob.wire = false; ob.opacity = p.op || 1; buildMaterial(ob); renderProps(); renderObjList(); };
 $('#pSw').onclick = e => { const b = e.target.closest('[data-c]'); const ob = S.selected; if (!b || !ob) return; ob.color = b.dataset.c; ob.mesh.material.color.set(ob.color); renderProps(); renderObjList(); dirty(); };
 $('#pSw').oninput = e => { if (e.target.id !== 'pColor') return; const ob = S.selected; ob.color = e.target.value; ob.mesh.material.color.set(ob.color); renderObjList(); dirty(); };
@@ -1803,7 +1806,7 @@ function setTool(t) {
   if (S.tool === 'photoAlign') photoAlign.exit();
   if (S.tool === 'denti') { dgPen.ring.visible = false; dgPen.on = null; }
   tcontrols.detach();
-  S.tool = t; toolPanelRefresh = null; tp.classList.toggle('left', t === 'photoAlign');
+  S.tool = t; toolPanelRefresh = null; tp.classList.toggle('left', t === 'photoAlign'); tp.classList.toggle('dg', t === 'denti');
   $$('#tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   tp.classList.add('hidden'); tp.innerHTML = '';
   const panel = (title, html) => {

@@ -210,11 +210,10 @@ body.viewer #pName{pointer-events:none;border-color:transparent;background:trans
 /* telefono (21/12/2026): visualizzatore semplice. Si guarda, si accendono/spengono le parti, si cambiano nome, colore, materiale e opacità.
    Niente strumenti (freeforming, monconi, tagli...), niente foto e allineamento, niente salvataggi o condivisioni: quelli si fanno dal computer. */
 body.mob:not(.viewer) #app{grid-template-columns:0 1fr}
-body.mob:not(.viewer) #toolPanel:not(.dg),body.mob:not(.viewer) #layoutSeg,body.mob:not(.viewer) #secImg,body.mob:not(.viewer) #btnShare,body.mob:not(.viewer) #btnShot,body.mob:not(.viewer) #btnHelp,body.mob:not(.viewer) #btnDlVis,body.mob:not(.viewer) #btnDelVis,
+body.mob:not(.viewer) #toolPanel,body.mob:not(.viewer) #layoutSeg,body.mob:not(.viewer) #secImg,body.mob:not(.viewer) #btnShare,body.mob:not(.viewer) #btnShot,body.mob:not(.viewer) #btnHelp,body.mob:not(.viewer) #btnDlVis,body.mob:not(.viewer) #btnDelVis,
 body.mob:not(.viewer) #pProject,body.mob:not(.viewer) #pNoTex,body.mob:not(.viewer) #pExport,body.mob:not(.viewer) #pDelete,body.mob:not(.viewer) #casoNuova,body.mob:not(.viewer) #casoSalva,body.mob:not(.viewer) #help{display:none!important}
 body.mob:not(.viewer) #tools{visibility:hidden;padding:0;border:0;overflow:hidden;width:0}   /* NON display:none: la barra deve restare nella griglia, altrimenti la vista 3D finisce nella colonna larga 0 */
 body.mob:not(.viewer) #stage{grid-column:2}
-body.mob:not(.viewer) #toolPanel.dg{left:8px;right:8px;width:auto;top:auto;bottom:8px;max-height:45%}
 body.mob:not(.viewer) #objProps .row,body.mob:not(.viewer) #objProps input{touch-action:manipulation}
 body.mob:not(.viewer) #pOpacity{height:28px}
 </style>
@@ -253,7 +252,6 @@ body.mob:not(.viewer) #pOpacity{height:28px}
         <input id="pName" style="width:100%;padding:6px 8px;border:1px solid var(--bd);border-radius:10px;background:var(--card)">
         <span class="lbl hide-v">Materiale</span>
         <div class="chips hide-v" id="pMat"></div>
-        <button id="pDenti" class="hide-v" type="button" style="margin-top:6px;width:100%" title="Riconosce da solo denti e gengiva e permette di correggere a pennello">🦷 Denti e gengiva automatico</button>
         <span class="lbl hide-v">Colore</span>
         <div id="pCol" class="hide-v"><div class="sw" id="pSw"></div></div>
         <div id="pShade" class="hidden hide-v">
@@ -350,7 +348,6 @@ body.mob:not(.viewer) #pOpacity{height:28px}
 <tr><td>Allinea <kbd>A</kbd></td><td>Automatico, oppure 3 punti sull'oggetto da spostare e gli stessi sul riferimento (+ rifinitura)</td></tr>
 <tr><td>Allinea foto <kbd>P</kbd></td><td>Vedi «Allineare foto e modello»</td></tr>
 <tr><td>Estrai monconi <kbd>D</kbd></td><td>Vedi «Estrarre i monconi»</td></tr>
-<tr><td>Denti e gengiva</td><td>Riconosce da solo denti (colore <b>SR Vivodent</b>) e gengiva (rosa) in un solo oggetto, in pochi secondi. Correggi col pennello <b>Dente</b> / <b>Gengiva</b>, poi «Ricalcola con le correzioni»: l'IA locale impara e migliora a ogni caso. Cursore <b>Colletto</b>: quanto il confine segue il solco</td></tr>
 <tr><td>Annulla</td><td><kbd>Ctrl</kbd><kbd>Z</kbd> (anche nell'editor delle foto)</td></tr>
 <tr><td>Uscire da uno strumento</td><td><kbd>Esc</kbd> torna a Orbita</td></tr></table></section><section data-hp="foto" hidden><h3>📸 Allineare foto e modello</h3><ol><li>Apri modello e foto del sorriso, poi lo strumento <b>Allinea foto</b> (<kbd>P</kbd>): si apre la vista Affiancata.</li>
 <li>Clicca un punto sul <b>modello</b> e lo <b>stesso punto</b> sulla <b>foto</b>. Servono almeno <b>4 coppie</b>, meglio 6 (bordi incisali di 13, 11, 21, 23 e una cuspide per lato).</li>
@@ -379,312 +376,6 @@ body.mob:not(.viewer) #pOpacity{height:28px}
 <tr><td><kbd>Canc</kbd></td><td>Elimina l'oggetto selezionato (chiede conferma)</td></tr></table></section></div></div>
   <div class="hf"><button id="helpPrev">‹ Indietro</button><span id="helpPos"></span><button id="helpNext" class="primary">Avanti ›</button></div>
 </div></div>
-<!-- riconoscimento denti/gengiva (stesso codice provato fuori da 3DLab) e IA di partenza, allenata su oltre 60 scansioni -->
-<script type="text/plain" id="segSrc">
-/* Riconoscimento denti / gengiva su arcata STL (prototipo, poi va in 3DLab).
-   Input: pos = Float32Array di triangoli non indicizzati (9 numeri per triangolo).
-   Output: { lab: Uint8Array per triangolo (1 = dente, 0 = gengiva), up: [x,y,z] direzione occlusale, info } */
-function segmenta(pos, opt = {}) {
-  const TT = [Date.now()], tick = n => { if (process.env.TEMPI) { TT.push(Date.now()); console.log(n, TT[TT.length - 1] - TT[TT.length - 2], 'ms'); } };
-  const sens = opt.sens ?? 1;        // sensibilità del colletto
-  const nT = pos.length / 9;
-  // 1) saldatura vertici
-  const map = new Map(); const V = []; const T = new Uint32Array(nT * 3);
-  const q = 500;   /* saldatura a 2 micron */
-  for (let i = 0; i < nT * 3; i++) {
-    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-    const k = ((Math.round(x * q) + 150000) * 300001 + (Math.round(y * q) + 150000)) * 300001 + (Math.round(z * q) + 150000);
-    let id = map.get(k); if (id === undefined) { id = V.length / 3; map.set(k, id); V.push(x, y, z); }
-    T[i] = id;
-  }
-  const nV = V.length / 3, P = Float64Array.from(V);
-  // 2) adiacenza (CSR) e normali
-  const deg = new Uint32Array(nV);
-  for (let t = 0; t < nT; t++) for (let j = 0; j < 3; j++) deg[T[t * 3 + j]] += 2;
-  const off = new Uint32Array(nV + 1); for (let i = 0; i < nV; i++) off[i + 1] = off[i] + deg[i];
-  const adj = new Uint32Array(off[nV]); const fill = off.slice(0, nV);
-  const N = new Float64Array(nV * 3); let elen = 0;
-  for (let t = 0; t < nT; t++) {
-    const a = T[t * 3], b = T[t * 3 + 1], c = T[t * 3 + 2];
-    adj[fill[a]++] = b; adj[fill[a]++] = c; adj[fill[b]++] = a; adj[fill[b]++] = c; adj[fill[c]++] = a; adj[fill[c]++] = b;
-    const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
-    const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    for (const v of [a, b, c]) { N[v * 3] += nx; N[v * 3 + 1] += ny; N[v * 3 + 2] += nz; }
-    elen += Math.hypot(ux, uy, uz);
-  }
-  elen /= nT;
-  for (let i = 0; i < nV; i++) { const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; N[i * 3] /= l; N[i * 3 + 1] /= l; N[i * 3 + 2] /= l; }
-  tick('saldatura+adiacenza');
-  // 3) concavità per vertice: (baricentro vicini - p) · n  (positiva = solco)
-  let K = new Float64Array(nV);
-  for (let i = 0; i < nV; i++) {
-    let cx = 0, cy = 0, cz = 0, n = off[i + 1] - off[i]; if (!n) continue;
-    for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j]; cx += P[v * 3]; cy += P[v * 3 + 1]; cz += P[v * 3 + 2]; }
-    cx = cx / n - P[i * 3]; cy = cy / n - P[i * 3 + 1]; cz = cz / n - P[i * 3 + 2];
-    K[i] = (cx * N[i * 3] + cy * N[i * 3 + 1] + cz * N[i * 3 + 2]) / (elen * elen);
-  }
-  const K0 = K.slice();
-  // lisciatura (scala circa 0.5-1 mm)
-  const it = Math.max(2, Math.round((opt.scala ?? 0.6) / elen) * 2);
-  for (let r = 0; r < it; r++) { const K2 = new Float64Array(nV); for (let i = 0; i < nV; i++) { let s = K[i], n = 1; for (let j = off[i]; j < off[i + 1]; j++) { s += K[adj[j]]; n++; } K2[i] = s / n; } K = K2; }
-  // ruvidità: scarto quadratico della concavità grezza attorno al vertice (circa 1 mm)
-  let R2 = new Float64Array(nV); for (let i = 0; i < nV; i++) { const d = K0[i] - K[i]; R2[i] = d * d; }
-  for (let r = 0; r < it; r++) { const X = new Float64Array(nV); for (let i = 0; i < nV; i++) { let s = R2[i], n = 1; for (let j = off[i]; j < off[i + 1]; j++) { s += R2[adj[j]]; n++; } X[i] = s / n; } R2 = X; }
-  const RU = new Float64Array(nV); { const ss = Float64Array.from(R2).sort(), med = Math.sqrt(ss[Math.floor(ss.length / 2)]) || 1; for (let i = 0; i < nV; i++) RU[i] = Math.sqrt(R2[i]) / med; }
-  tick('curvatura');
-  // 4) asse occlusale: PCA, asse di varianza minima; verso = lato con più dettaglio (denti)
-  let mx = 0, my = 0, mz = 0; for (let i = 0; i < nV; i++) { mx += P[i * 3]; my += P[i * 3 + 1]; mz += P[i * 3 + 2]; } mx /= nV; my /= nV; mz /= nV;
-  const C = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  for (let i = 0; i < nV; i++) { const d = [P[i * 3] - mx, P[i * 3 + 1] - my, P[i * 3 + 2] - mz]; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a * 3 + b] += d[a] * d[b]; }
-  /* conta le "cime" (cuspidi sporgenti) guardando lungo un asse, dai due versi */
-  const contaCime = (ax, axSide) => {
-    const f2 = nrm(crs(ax, axSide)), f1 = crs(f2, ax), cs2 = 1; let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9;
-    const UU = new Float64Array(nV), VV = new Float64Array(nV), HH = new Float64Array(nV);
-    for (let i = 0; i < nV; i++) { UU[i] = P[i*3]*f1[0]+P[i*3+1]*f1[1]+P[i*3+2]*f1[2]; VV[i] = P[i*3]*f2[0]+P[i*3+1]*f2[1]+P[i*3+2]*f2[2]; HH[i] = P[i*3]*ax[0]+P[i*3+1]*ax[1]+P[i*3+2]*ax[2]; a0 = Math.min(a0, UU[i]); a1 = Math.max(a1, UU[i]); b0 = Math.min(b0, VV[i]); b1 = Math.max(b1, VV[i]); }
-    const gw = Math.ceil((a1 - a0) / cs2) + 1, gh = Math.ceil((b1 - b0) / cs2) + 1; if (gw * gh > 4e6) return [0, 0];
-    const mx = new Float64Array(gw * gh).fill(-1e9), mn = new Float64Array(gw * gh).fill(1e9);
-    for (let i = 0; i < nV; i++) { const c = Math.floor((UU[i] - a0) / cs2) + Math.floor((VV[i] - b0) / cs2) * gw; if (HH[i] > mx[c]) mx[c] = HH[i]; if (HH[i] < mn[c]) mn[c] = HH[i]; }
-    const cime = (g, sgn) => { let n = 0; for (let y = 3; y < gh - 3; y++) for (let x = 3; x < gw - 3; x++) { const v = g[y * gw + x] * sgn; if (Math.abs(v) > 1e8) continue; let max = true, low = v;
-        for (let dy = -3; dy <= 3 && max; dy++) for (let dx = -3; dx <= 3; dx++) { const w = g[(y + dy) * gw + x + dx] * sgn; if (Math.abs(w) > 1e8) continue; if (w > v) { max = false; break; } if (w < low) low = w; }
-        if (max && v - low > 1.5) n++; } return n; };
-    return [cime(mx, 1), cime(mn, -1)]; };
-  const up = minEig(C);
-  /* asse dei denti: di solito quello di spessore minimo; se un altro asse mostra molte più cuspidi, si usa quello */
-  { const cand = [[up.slice(), up.max], [up.mid, up.max], [up.max, up.mid]].map(([a, b]) => { const c = contaCime(a, b); return { a, b, n: Math.max(c[0], c[1]) }; });
-    if (process.env.SEGDBG) console.log('cime per asse', cand.map(c => c.n).join(' '));
-    const best = cand.reduce((m, c) => c.n > m.n ? c : m, cand[0]);
-    if (best !== cand[0] && best.n > Math.max(8, cand[0].n * 1.6)) { const mx = up.max, md = up.mid; up[0] = best.a[0]; up[1] = best.a[1]; up[2] = best.a[2]; up.max = best.b; up.mid = best.a === md ? up.slice() : md; } }
-  const H = new Float64Array(nV); let hmin = 1e9, hmax = -1e9;
-  for (let i = 0; i < nV; i++) { H[i] = (P[i * 3] - mx) * up[0] + (P[i * 3 + 1] - my) * up[1] + (P[i * 3 + 2] - mz) * up[2]; if (H[i] < hmin) hmin = H[i]; if (H[i] > hmax) hmax = H[i]; }
-  const attiv = (lo, hi) => { let s = 0, n = 0; for (let i = 0; i < nV; i++) if (H[i] >= lo && H[i] <= hi) { s += Math.abs(K[i]); n++; } return n ? s / n : 0; };
-  const band = 4;
-  /* lato della base: grandi superfici piatte perpendicolari all'asse (fondo, gradini, nido d'ape) e pareti dritte; i denti no */
-  const piatto = (lo, hi) => { let ap = 0, at = 0; for (let t = 0; t < nT; t++) { const a = T[t*3], b = T[t*3+1], c = T[t*3+2]; const hc = (H[a] + H[b] + H[c]) / 3; if (hc < lo || hc > hi) continue;
-      const ux = P[b*3]-P[a*3], uy = P[b*3+1]-P[a*3+1], uz = P[b*3+2]-P[a*3+2], vx = P[c*3]-P[a*3], vy = P[c*3+1]-P[a*3+1], vz = P[c*3+2]-P[a*3+2];
-      const nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx, ar = Math.hypot(nx, ny, nz); if (!ar) continue; const cz = Math.abs(nx*up[0]+ny*up[1]+nz*up[2]) / ar;
-      at += ar; if (cz > 0.985 || cz < 0.05) ap += ar; } return at ? ap / at : 0; };
-  const pBasso = piatto(hmin, hmin + band), pAlto = piatto(hmax - band, hmax);
-  let giraBase = opt.gira ?? (Math.abs(pBasso - pAlto) > (opt.pianoForte ?? 0.25) ? pAlto > pBasso : null);
-  /* terzo indizio (basi cave e curve): dal lato dei denti ci sono molte "cime" sporgenti (cuspidi), dal lato della base poche */
-  /* scansione aperta (grezza, senza base)? allora il conteggio delle cime "da sotto" non è affidabile */
-  let aperta = false; { const em = new Map(); for (let t = 0; t < nT; t++) for (let j = 0; j < 3; j++) { const a = T[t*3+j], b = T[t*3+(j+1)%3], k = a < b ? a * nV + b : b * nV + a; em.set(k, (em.get(k) || 0) + 1); }
-    let nb = 0; for (const c of em.values()) if (c === 1) nb++; aperta = nb > em.size * 0.002; if (process.env.SEGDBG) console.log('bordo aperto', nb, aperta);
-    /* scansione grezza: il bordo aperto sta in fondo (fornice, pavimento), mai sopra i denti */
-    if (aperta && giraBase === null && !opt.noBordoSegno) { const ib = new Uint8Array(nV); for (const [k, c] of em) if (c === 1) { ib[Math.floor(k / nV)] = 1; ib[k % nV] = 1; }
-      let sb = 0, n = 0; for (let i = 0; i < nV; i++) if (ib[i]) { sb += (H[i] - hmin) / (hmax - hmin); n++; } const rb = n ? sb / n : 0.5;
-      if (process.env.SEGDBG) console.log('altezza media del bordo', rb.toFixed(2)); if (rb > 0.62) giraBase = true; else if (rb < 0.38) giraBase = false; } }
-  if (giraBase === null) {
-    const ax0 = up.max || [1, 0, 0], f2 = nrm(crs(up, ax0)), f1 = crs(f2, up), cs2 = 1;
-    let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9; const UU = new Float64Array(nV), VV = new Float64Array(nV);
-    for (let i = 0; i < nV; i++) { UU[i] = P[i*3]*f1[0]+P[i*3+1]*f1[1]+P[i*3+2]*f1[2]; VV[i] = P[i*3]*f2[0]+P[i*3+1]*f2[1]+P[i*3+2]*f2[2]; a0 = Math.min(a0, UU[i]); a1 = Math.max(a1, UU[i]); b0 = Math.min(b0, VV[i]); b1 = Math.max(b1, VV[i]); }
-    const gw = Math.ceil((a1 - a0) / cs2) + 1, gh = Math.ceil((b1 - b0) / cs2) + 1, mx = new Float64Array(gw * gh).fill(-1e9), mn = new Float64Array(gw * gh).fill(1e9);
-    for (let i = 0; i < nV; i++) { const c = Math.floor((UU[i] - a0) / cs2) + Math.floor((VV[i] - b0) / cs2) * gw; if (H[i] > mx[c]) mx[c] = H[i]; if (H[i] < mn[c]) mn[c] = H[i]; }
-    const cime = (g, sgn) => { let n = 0; for (let y = 3; y < gh - 3; y++) for (let x = 3; x < gw - 3; x++) { const v = g[y * gw + x] * sgn; if (!isFinite(v) || Math.abs(v) > 1e8) continue; let max = true, low = v;
-        for (let dy = -3; dy <= 3 && max; dy++) for (let dx = -3; dx <= 3; dx++) { const w = g[(y + dy) * gw + x + dx] * sgn; if (Math.abs(w) > 1e8) continue; if (w > v) { max = false; break; } if (w < low) low = w; }
-        if (max && v - low > 1.5) n++; } return n; };
-    const cA = cime(mx, 1), cB = cime(mn, -1); if (process.env.SEGDBG) console.log('cime alto', cA, 'basso', cB);
-    if (cA + cB > 6) giraBase = cB > cA * 1.3 ? true : cA > cB * 1.3 ? false : null; }
-  if (giraBase === null && Math.abs(pBasso - pAlto) > 0.12) giraBase = pAlto > pBasso;   /* differenza netta di superfici piatte: decide quella */
-  if (process.env.SEGDBG) console.log('piatto basso', pBasso.toFixed(2), 'alto', pAlto.toFixed(2));
-  if (giraBase === true || (giraBase === null && attiv(hmin, hmin + band) > attiv(hmax - band, hmax))) { up[0] = -up[0]; up[1] = -up[1]; up[2] = -up[2]; for (let i = 0; i < nV; i++) H[i] = -H[i]; const t = hmin; hmin = -hmax; hmax = -t; }
-  tick('asse');
-  // 5) mappa delle altezze sul piano occlusale (griglia 0.5 mm): massimo e minimo locali
-  /* griglia allineata all'arcata (asse più lungo), così il risultato non dipende da come è girato il file */
-  const ax = up.max || (Math.abs(up[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
-  const e2 = nrm(crs(up, ax)), e1 = crs(e2, up);
-  const U = new Float64Array(nV), Vv = new Float64Array(nV); let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9;
-  for (let i = 0; i < nV; i++) { U[i] = P[i*3]*e1[0]+P[i*3+1]*e1[1]+P[i*3+2]*e1[2]; Vv[i] = P[i*3]*e2[0]+P[i*3+1]*e2[1]+P[i*3+2]*e2[2]; if (U[i]<u0)u0=U[i]; if(U[i]>u1)u1=U[i]; if(Vv[i]<v0)v0=Vv[i]; if(Vv[i]>v1)v1=Vv[i]; }
-  const cs = 0.5, GW = Math.ceil((u1 - u0) / cs) + 1, GH = Math.ceil((v1 - v0) / cs) + 1;
-  const gmax = new Float64Array(GW * GH).fill(-1e9), gmin = new Float64Array(GW * GH).fill(1e9), cell = new Int32Array(nV);
-  for (let i = 0; i < nV; i++) { const c = Math.floor((U[i] - u0) / cs) + Math.floor((Vv[i] - v0) / cs) * GW; cell[i] = c; if (H[i] > gmax[c]) gmax[c] = H[i]; if (H[i] < gmin[c]) gmin[c] = H[i]; }
-  const filt = (g, r, f, init) => { const t = new Float64Array(GW * GH).fill(init), o = new Float64Array(GW * GH).fill(init);
-    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { let m = init; for (let d = -r; d <= r; d++) { const xx = x + d; if (xx >= 0 && xx < GW) m = f(m, g[y * GW + xx]); } t[y * GW + x] = m; }
-    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { let m = init; for (let d = -r; d <= r; d++) { const yy = y + d; if (yy >= 0 && yy < GH) m = f(m, t[yy * GW + x]); } o[y * GW + x] = m; } return o; };
-  const top3 = filt(gmax, Math.round(2.5 / cs), Math.max, -1e9), top6 = filt(gmax, Math.round(6 / cs), Math.max, -1e9), bot5 = filt(gmin, Math.round(5 / cs), Math.min, 1e9), top10 = filt(gmax, Math.round(10 / cs), Math.max, -1e9);
-  // concavità a scala più grande per la "punta" delle cuspidi
-  let KL = K.slice(); for (let r = 0; r < it * 2; r++) { const K2 = new Float64Array(nV); for (let i = 0; i < nV; i++) { let s = KL[i], n = 1; for (let j = off[i]; j < off[i + 1]; j++) { s += KL[adj[j]]; n++; } K2[i] = s / n; } KL = K2; }
-  const prom = opt.prom ?? 5, gsot = opt.gsot ?? (aperta ? 11 : (opt.gsotChiuso ?? 8));   /* modelli chiusi (con base): la gengiva del modello è corta, si parte più vicino */
-  const seedT = new Uint8Array(nV), seedG = new Uint8Array(nV);
-  for (let i = 0; i < nV; i++) {
-    const c = cell[i];
-    if (H[i] > top3[c] - 0.8 && H[i] > top6[c] - (opt.vicino ?? 4.5) && H[i] > top10[c] - (opt.vicino10 ?? 6) && top3[c] - bot5[c] > prom && KL[i] < 0) seedT[i] = 1;
-    else if (H[i] < top6[c] - gsot) seedG[i] = 1;
-  }
-  tick('griglia');
-  /* superfici piatte della base (ripiani, pareti dritte, fondo): mai dente */
-  const BIGFL = new Uint8Array(nV);
-  { const FL = new Uint8Array(nV); const ak = Float64Array.from(KL, Math.abs).sort(), kmed = ak[Math.floor(ak.length / 2)] || 1e-9; let np = 0;
-    for (let i = 0; i < nV; i++) { const nu = Math.abs(N[i*3]*up[0]+N[i*3+1]*up[1]+N[i*3+2]*up[2]);
-      if (Math.abs(KL[i]) < kmed * (opt.piattoK ?? 0.12) && Math.abs(K[i]) < kmed * 0.3 && (nu > 0.985 || nu < 0.06)) { FL[i] = 1; np++; } }
-    /* solo zone piatte grandi (ripiani della base); le piccole faccette piatte dei denti di un wax-up no */
-    const seen = new Uint8Array(nV), minA = opt.piattoMin ?? 6;
-    for (let s0 = 0; s0 < nV; s0++) { if (!FL[s0] || seen[s0]) continue; const st = [s0], mem = []; seen[s0] = 1;
-      while (st.length) { const i = st.pop(); mem.push(i); for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j]; if (FL[v] && !seen[v]) { seen[v] = 1; st.push(v); } } }
-      if (mem.length * elen * elen * 0.87 >= minA) for (const i of mem) { seedG[i] = 1; seedT[i] = 0; BIGFL[i] = 1; } }
-    if (process.env.SEGDBG) console.log('punti piatti', np); }
-  /* distanza dalle superfici piatte della base (fino a 3 mm) */
-  const DFL = new Float64Array(nV).fill(9); { const hp = new Heap(); for (let i = 0; i < nV; i++) if (BIGFL[i]) { DFL[i] = 0; hp.push(0, i); }
-    while (hp.size) { const [d, i] = hp.pop(); if (d > DFL[i]) continue; for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j], nd = d + Math.hypot(P[v*3]-P[i*3], P[v*3+1]-P[i*3+1], P[v*3+2]-P[i*3+2]); if (nd < DFL[v] && nd < 3) { DFL[v] = nd; hp.push(nd, v); } } } }
-  for (let i = 0; i < nV; i++) if (DFL[i] < (opt.vicinoBase ?? 2)) { seedT[i] = 0; seedG[i] = 1; }   /* spigoli e scritte della base: mai dente */
-  // bordo aperto della scansione (scansioni grezze): è sempre gengiva / tessuto
-  const ecount = new Map();
-  for (let t = 0; t < nT; t++) for (let j = 0; j < 3; j++) { const a = T[t * 3 + j], b = T[t * 3 + (j + 1) % 3], k = a < b ? a * nV + b : b * nV + a; ecount.set(k, (ecount.get(k) || 0) + 1); }
-  const BORD = new Uint8Array(nV);
-  for (const [k, c] of ecount) if (c === 1) { const a = Math.floor(k / nV), b = k % nV; seedG[a] = 1; seedG[b] = 1; seedT[a] = 0; seedT[b] = 0; BORD[a] = 1; BORD[b] = 1; }
-  // via i semi-dente troppo piccoli (puntini sulla gengiva)
-  const CL = [];
-  const KMED = (() => { const a = []; for (let i = 0; i < nV; i += 7) a.push(Math.abs(K[i])); a.sort((x, y) => x - y); return a[a.length >> 1]; })();
-  { const seen = new Uint8Array(nV), minA = opt.semeMin ?? 0.8;
-    for (let s0 = 0; s0 < nV; s0++) { if (!seedT[s0] || seen[s0]) continue; const st = [s0], mem = []; seen[s0] = 1;
-      while (st.length) { const i = st.pop(); mem.push(i); for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j]; if (seedT[v] && !seen[v]) { seen[v] = 1; st.push(v); } } }
-      if (mem.length * elen * elen * 0.87 < minA) { for (const i of mem) seedT[i] = 0; continue; }
-      let sk = 0, sx = 0, sy = 0, sz = 0, npl = 0; for (const i of mem) { if (Math.abs(K[i]) < KMED * 0.5) npl++; sk += KL[i]; sx += P[i*3]; sy += P[i*3+1]; sz += P[i*3+2]; }
-      CL.push({ mem, pl: npl / mem.length, k: sk / mem.length, a: mem.length * elen * elen * 0.87, c: [sx / mem.length, sy / mem.length, sz / mem.length] }); } }
-  tick('semi');
-  /* semi troppo vicini al bordo aperto della scansione (tuberosità, zona retromolare): un dente ha sempre una fascia di gengiva attorno */
-  { const bd = new Float64Array(nV).fill(Infinity), hp = new Heap(), LB = opt.bordoMin ?? 3;
-    for (let i = 0; i < nV; i++) if (BORD[i]) { bd[i] = 0; hp.push(0, i); }
-    while (hp.size) { const [d, i] = hp.pop(); if (d > bd[i] || d > LB) continue;
-      for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j], nd = d + Math.hypot(P[v*3]-P[i*3], P[v*3+1]-P[i*3+1], P[v*3+2]-P[i*3+2]); if (nd < bd[v]) { bd[v] = nd; hp.push(nd, v); } } }
-    for (const c of CL) { let vic = 0; for (const i of c.mem) if (bd[i] < LB) vic++; if (vic > c.mem.length * 0.5) { c.bordo = true; for (const i of c.mem) { seedT[i] = 0; seedG[i] = 1; } } } }
-  tick('bordo');
-  /* una cuspide vera è una cima: entro pochi mm non ci sono punti molto più alti (papilla incisiva e tuberosità invece stanno sotto i denti vicini) */
-  { const gd = new Float64Array(nV), hp = new Heap(), RR = opt.raggioCima ?? 10, TOL = opt.tolCima ?? 2.7;
-    for (const c of CL) { if (c.bordo) continue; let hm = -1e9; const vis = []; for (const i of c.mem) { if (H[i] > hm) hm = H[i]; gd[i] = 1e-6; hp.push(0, i); vis.push(i); }
-      let hr = -1e9;
-      while (hp.size) { const [d, i] = hp.pop(); if (d > RR) continue; if (H[i] > hr) hr = H[i];
-        for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j], nd = d + Math.hypot(P[v*3]-P[i*3], P[v*3+1]-P[i*3+1], P[v*3+2]-P[i*3+2]); if (!gd[v] || nd + 1e-9 < gd[v]) { if (!gd[v]) vis.push(v); gd[v] = nd + 1e-9; hp.push(nd, v); } } }
-      for (const i of vis) gd[i] = 0;
-      c.sotto = hr - hm; if (hr > hm + TOL) { c.cima = false; const g = hr > hm + (opt.tolGengiva ?? 3.6); for (const i of c.mem) { seedT[i] = 0; if (g) seedG[i] = 1; } } }   /* sotto di poco: solo tolto (può essere una cuspide linguale bassa); molto sotto: è gengiva */
-    if (process.env.SEGDBG) console.log('cime', CL.map(c => c.a.toFixed(0) + ':' + c.pl.toFixed(2) + ':' + (c.cima === false ? 'X' : '') + (c.sotto ?? 0).toFixed(1)).join(' ')); }
-  tick('cime');
-  /* un dente ha attorno, entro pochi mm, solchi marcati (colletto, fessure); una tuberosità o una cresta no */
-  if (opt.solcoMin) { const kk = Float64Array.from(K).sort(), kRef = kk[Math.floor(kk.length * 0.97)];
-    const gd = new Float64Array(nV), hp = new Heap(), R = opt.raggioSolco ?? 6;
-    for (const c of CL) { const vis = []; for (const i of c.mem) { gd[i] = 0.0001; hp.push(0, i); vis.push(i); }
-      const vals = [];
-      while (hp.size) { const [d, i] = hp.pop(); if (d > R) continue; vals.push(K[i]);
-        for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j], nd = d + Math.hypot(P[v*3]-P[i*3], P[v*3+1]-P[i*3+1], P[v*3+2]-P[i*3+2]); if (!gd[v] || nd + 1e-9 < gd[v]) { if (!gd[v]) vis.push(v); gd[v] = nd + 1e-9; hp.push(nd, v); } } }
-      for (const i of vis) gd[i] = 0;
-      vals.sort((a, b) => a - b); c.k95 = vals.length ? vals[Math.floor(vals.length * 0.95)] / kRef : 0; }
-    for (const c of CL) { c.ok = c.k95 > (opt.solcoMin ?? 0); if (!c.ok) for (const i of c.mem) seedT[i] = 0; }
-    if (process.env.SEGDBG) console.log(CL.map(c => (c.ok ? '' : 'X') + c.k95.toFixed(2) + '/' + c.a.toFixed(0)).join(' ')); }
-  // gengiva anche dove si è lontani (sulla superficie) da ogni punta di dente: oltre una corona
-  let GD0 = null;
-  { const gd = new Float64Array(nV).fill(Infinity), hp = new Heap(), LIM = (opt.corona ?? 10) + 2.5;
-    for (let i = 0; i < nV; i++) if (seedT[i]) { gd[i] = 0; hp.push(0, i); }
-    while (hp.size) { const [d, i] = hp.pop(); if (d > gd[i] || d > LIM) continue;
-      for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j], nd = d + Math.hypot(P[v*3]-P[i*3], P[v*3+1]-P[i*3+1], P[v*3+2]-P[i*3+2]); if (nd < gd[v]) { gd[v] = nd; hp.push(nd, v); } } }
-    GD0 = gd;
-    for (let i = 0; i < nV; i++) if (!seedT[i] && gd[i] > (opt.lontanoCresta ?? 6.5) && H[i] > top3[cell[i]] - 1 && KL[i] < 0) seedG[i] = 1;
-    for (let i = 0; i < nV; i++) { if (gd[i] > LIM) seedG[i] = 1; else if (gd[i] < (opt.vicinoDente ?? 0) && !BORD[i]) seedG[i] = 0; } }
-  const comp = new Int32Array(nV), isTooth = [], comps = [], crease = new Uint8Array(nV);
-  for (let i = 0; i < nV; i++) { comp[i] = seedT[i] ? 0 : seedG[i] ? 1 : 2; } isTooth.push(true, false, false);
-  tick('k95');
-  const W = (opt.w ?? 80) * sens;
-  /* la ruvidità aiuta solo se in questa scansione la gengiva è davvero più ruvida dei denti */
-  let RUW = opt.ruv ?? 0; { let a = 0, na = 0, b = 0, nb = 0; for (let i = 0; i < nV; i++) { if (seedT[i]) { a += RU[i]; na++; } else if (seedG[i] && !BORD[i]) { b += RU[i]; nb++; } }
-    const rap = na && nb ? (a / na) / (b / nb) : 1; if (rap > (opt.ruvRap ?? 0.85)) RUW = 0; if (process.env.SEGDBG) console.log('ruvidita denti/gengiva', rap.toFixed(2), 'uso', RUW); }
-  /* solco "stretto": concavità meno quella media dei dintorni (così le fosse palatine larghe e la volta del palato non frenano) */
-  let KB = K.slice(); const itB = it * (opt.fondo ?? 6); for (let r = 0; r < itB; r++) { const K2 = new Float64Array(nV); for (let i = 0; i < nV; i++) { let s = KB[i], n = 1; for (let j = off[i]; j < off[i + 1]; j++) { s += KB[adj[j]]; n++; } K2[i] = s / n; } KB = K2; }
-  const KC = new Float64Array(nV); for (let i = 0; i < nV; i++) KC[i] = DFL[i] < 1.5 ? 0 : (opt.dog ?? 1) ? Math.max(0, K[i] - Math.max(0, KB[i])) : Math.max(0, K[i]);   /* lo spigolo fra gengiva e base non è un colletto */
-  /* scheda di caratteristiche per ogni punto (serve al modello che impara) */
-  const NF = 11, FE = new Float32Array(nV * NF);
-  { const bd = new Float64Array(nV).fill(6), hp = new Heap(); for (let i = 0; i < nV; i++) if (BORD[i]) { bd[i] = 0; hp.push(0, i); }
-    while (hp.size) { const [d, i] = hp.pop(); if (d > bd[i]) continue; for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j], nd = d + Math.hypot(P[v*3]-P[i*3], P[v*3+1]-P[i*3+1], P[v*3+2]-P[i*3+2]); if (nd < bd[v] && nd < 6) { bd[v] = nd; hp.push(nd, v); } } }
-    for (let i = 0; i < nV; i++) { const c = cell[i], o = i * NF, nu = N[i*3]*up[0]+N[i*3+1]*up[1]+N[i*3+2]*up[2];
-      FE[o] = Math.tanh(K[i] * 5); FE[o+1] = Math.tanh(KL[i] * 8); FE[o+2] = Math.tanh(KC[i] * 8); FE[o+3] = Math.tanh(RU[i] - 1);
-      FE[o+4] = Math.max(-2, (H[i] - top6[c]) / 8); FE[o+5] = Math.max(-2, (H[i] - top3[c]) / 4); FE[o+6] = Math.min(2, (top3[c] - bot5[c]) / 10);
-      FE[o+7] = nu; FE[o+8] = Math.min(2, (GD0[i] === Infinity ? 20 : GD0[i]) / 10); FE[o+9] = bd[i] / 6; FE[o+10] = Math.min(2, (H[i] - bot5[c]) / 10); } }
-  let PT = null; if (opt.modello) { PT = new Float32Array(nV); for (let i = 0; i < nV; i++) PT[i] = predici(opt.modello, FE, i * NF); }
-  /* correzioni fatte a mano col pennello (1 = dente, 0 = gengiva, -1 = nessuna): valgono più di tutto */
-  const FX = opt.fissi && opt.fissi.length === nV ? opt.fissi : null;
-  if (FX) for (let i = 0; i < nV; i++) if (FX[i] >= 0) { seedT[i] = FX[i] === 1 ? 1 : 0; seedG[i] = FX[i] === 0 ? 1 : 0; }
-  // 7) la fascia del solco va a chi arriva prima (denti o gengiva), con costo alto sul fondo del solco
-  const lab = new Int8Array(nV).fill(-1), dist = new Float64Array(nV).fill(Infinity), heap = new Heap();
-  for (let i = 0; i < nV; i++) if (seedT[i] || seedG[i]) { lab[i] = seedT[i] ? 1 : 0; dist[i] = 0; heap.push(0, i); }
-  const GL = new Float64Array(nV), GMAX = opt.corona ?? 10;   /* un dente non si allunga oltre una corona (mm sulla superficie dalla punta) */
-  while (heap.size) {
-    const [d, i] = heap.pop(); if (d > dist[i]) continue;
-    for (let j = off[i]; j < off[i + 1]; j++) {
-      const v = adj[j]; const len = Math.hypot(P[v * 3] - P[i * 3], P[v * 3 + 1] - P[i * 3 + 1], P[v * 3 + 2] - P[i * 3 + 2]);
-      if (lab[i] === 1 && GL[i] + len > GMAX) continue;
-      const nd = d + len * ((opt.eps ?? 0.05) + W * KC[v] + (lab[i] === 1 ? RUW * Math.max(0, RU[v] - 1.1) : 0) + (PT ? (opt.peso ?? 1.5) * (lab[i] === 1 ? 1 - PT[v] : PT[v]) : 0));
-      if (nd < dist[v]) { dist[v] = nd; lab[v] = lab[i]; GL[v] = GL[i] + len; heap.push(nd, v); }
-    }
-  }
-  for (let i = 0; i < nV; i++) if (lab[i] < 0) lab[i] = 0;
-  // pulizia: isole di dente troppo piccole -> gengiva; buchi di gengiva dentro un dente -> dente
-  const pulisci = (val, minA) => { const seen = new Uint8Array(nV);
-    for (let s0 = 0; s0 < nV; s0++) { if (lab[s0] !== val || seen[s0]) continue; const st = [s0], mem = []; seen[s0] = 1; let bordo = false;
-      while (st.length) { const i = st.pop(); mem.push(i); for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j]; if (lab[v] === val && !seen[v]) { seen[v] = 1; st.push(v); } } }
-      if (val === 0) for (const i of mem) if (seedG[i]) { bordo = true; break; }
-      if (!bordo && mem.length * elen * elen * 0.87 < minA) for (const i of mem) lab[i] = 1 - val; } };
-  pulisci(1, opt.denteMin ?? 10); pulisci(0, opt.bucoMax ?? 10);
-  /* un dente vero è chiuso da un solco (colletto): se il confine di un'isola-dente è quasi tutto piatto, era una cresta o una tuberosità */
-  { const seen = new Uint8Array(nV), isole = [];
-    for (let s0 = 0; s0 < nV; s0++) { if (lab[s0] !== 1 || seen[s0]) continue; const st = [s0], mem = []; seen[s0] = 1; let bk = 0, bn = 0;
-      while (st.length) { const i = st.pop(); mem.push(i); let conf = false;
-        for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j]; if (lab[v] === 1) { if (!seen[v]) { seen[v] = 1; st.push(v); } } else conf = true; }
-        if (conf) { bk += K[i]; bn++; } }
-      isole.push({ mem, k: bn ? bk / bn : 0, n: bn }); }
-    const ks = isole.filter(x => x.mem.length * elen * elen > 15).map(x => x.k).sort((a, b) => a - b), med = ks.length ? ks[Math.floor(ks.length / 2)] : 0;
-    if (process.env.SEGDBG) console.log('confini', isole.map(x => x.k.toFixed(3) + '/' + (x.mem.length * elen * elen).toFixed(0)).join(' '), 'med', med.toFixed(3));
-    if (opt.chiuso && med > 0) for (const x of isole) if (x.k < med * opt.chiuso) for (const i of x.mem) lab[i] = 0; }
-  const dbg = { crease, comp: Int32Array.from(lab, (l, i) => seedT[i] ? 0 : seedG[i] ? 1 : 2), isTooth, comps };
-
-  if (process.env.RUV) { let a = [0, 0], b = [0, 0]; for (let i = 0; i < nV; i++) { if (BORD[i]) continue; const r = Math.sqrt(R2[i]); if (lab[i] === 1) { a[0] += r; a[1]++; } else { b[0] += r; b[1]++; } }
-    const st = (arr) => arr; console.log('ruvid denti', (a[0] / a[1]).toFixed(3), 'gengiva', (b[0] / b[1]).toFixed(3)); }
-  tick('competizione');
-  /* un dente sporge: un'isola bianca quasi piatta (cresta senza denti) torna gengiva */
-  { const seen = new Uint8Array(nV);
-    for (let s0 = 0; s0 < nV; s0++) { if (lab[s0] !== 1 || seen[s0]) continue; const st = [s0], mem = []; seen[s0] = 1; let hmn = 1e9, hmx = -1e9;
-      while (st.length) { const i = st.pop(); mem.push(i); if (H[i] < hmn) hmn = H[i]; if (H[i] > hmx) hmx = H[i]; for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j]; if (lab[v] === 1 && !seen[v]) { seen[v] = 1; st.push(v); } } }
-      if (process.env.SEGDBG) console.log('isola', (mem.length * elen * elen * 0.87).toFixed(0), 'mm2 alta', (hmx - hmn).toFixed(1));
-      let nb = 0, rel = -1e9, ns = 0, npl = 0; for (const i of mem) { if (Math.abs(K[i]) < KMED * 0.25) npl++; if (DFL[i] < 3) nb++; const r = H[i] - top6[cell[i]]; if (r > rel) rel = r; if (seedT[i]) ns++; }
-      if (process.env.SEGDBG && mem.length * elen * elen > 20) console.log('  comp', (mem.length * elen * elen * 0.87).toFixed(0), 'base', (nb / mem.length).toFixed(2), 'rel', rel.toFixed(1), 'semi', (ns / mem.length).toFixed(3), 'liscio', (npl / mem.length).toFixed(2));
-      if (hmx - hmn < (opt.altMin ?? 3.2) || nb > mem.length * (opt.fracBase ?? 0.15) || npl > mem.length * (opt.liscioMax ?? 0.32)) for (const i of mem) lab[i] = 0; } }
-  /* confine più liscio: qualche passata di "voto dei vicini" solo vicino al confine (via i dentini a sega) */
-  for (let r = 0; r < (opt.liscia ?? 3); r++) { const L2 = lab.slice();
-    for (let i = 0; i < nV; i++) { let n1 = 0, n = 0; for (let j = off[i]; j < off[i + 1]; j++) { n++; if (lab[adj[j]] === 1) n1++; }
-      if (n && n1 * 2 > n * 1.0 + 0.5 * n && lab[i] !== 1) L2[i] = 1; else if (n && n1 * 2 < n * 1.0 - 0.5 * n && lab[i] === 1) L2[i] = 0; }
-    lab.set(L2); }
-  if (FX) for (let i = 0; i < nV; i++) if (FX[i] >= 0) lab[i] = FX[i];
-  /* distanza (mm) dal confine denti/gengiva: i punti lontani dal confine sono etichette "sicure" per allenare il modello */
-  const CONF = new Float64Array(nV).fill(9); if (opt.conf) { const hp = new Heap();
-    for (let i = 0; i < nV; i++) for (let j = off[i]; j < off[i + 1]; j++) if (lab[adj[j]] !== lab[i]) { CONF[i] = 0; hp.push(0, i); break; }
-    while (hp.size) { const [d, i] = hp.pop(); if (d > CONF[i]) continue; for (let j = off[i]; j < off[i + 1]; j++) { const v = adj[j], nd = d + Math.hypot(P[v*3]-P[i*3], P[v*3+1]-P[i*3+1], P[v*3+2]-P[i*3+2]); if (nd < CONF[v]) { CONF[v] = nd; hp.push(nd, v); } } } }
-  const out = new Uint8Array(nT);
-  for (let t = 0; t < nT; t++) out[t] = (lab[T[t * 3]] === 1) + (lab[T[t * 3 + 1]] === 1) + (lab[T[t * 3 + 2]] === 1) >= 2 ? 1 : 0;
-  return { lab: out, labV: lab, CONF, FE, NF, T, nV, up, dbg, info: { nV, nT, elen, hmin, hmax, ncomp: 0, nteeth: 0 } };
-}
-function minEig(C) {   // Jacobi 3x3
-  let a = C.slice(), v = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  for (let s = 0; s < 50; s++) {
-    let p = 0, q = 1, m = Math.abs(a[1]);
-    if (Math.abs(a[2]) > m) { p = 0; q = 2; m = Math.abs(a[2]); } if (Math.abs(a[5]) > m) { p = 1; q = 2; m = Math.abs(a[5]); }
-    if (m < 1e-12) break;
-    const th = 0.5 * Math.atan2(2 * a[p * 3 + q], a[q * 3 + q] - a[p * 3 + p]), c = Math.cos(th), sn = Math.sin(th);
-    const J = [1, 0, 0, 0, 1, 0, 0, 0, 1]; J[p * 3 + p] = c; J[q * 3 + q] = c; J[p * 3 + q] = sn; J[q * 3 + p] = -sn;
-    const mul = (A, B) => { const R = Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) R[i * 3 + j] += A[i * 3 + k] * B[k * 3 + j]; return R; };
-    const Jt = [J[0], J[3], J[6], J[1], J[4], J[7], J[2], J[5], J[8]];
-    a = mul(mul(Jt, a), J); v = mul(v, J);
-  }
-  let k = 0; if (a[4] < a[k * 4]) k = 1; if (a[8] < a[k * 4]) k = 2;
-  let g = 0; if (a[4] > a[g * 4]) g = 1; if (a[8] > a[g * 4]) g = 2;
-  const r = [v[k], v[3 + k], v[6 + k]]; r.max = [v[g], v[3 + g], v[6 + g]]; const m = 3 - k - g; r.mid = [v[m], v[3 + m], v[6 + m]]; return r;
-}
-class Heap { constructor() { this.k = []; this.v = []; } get size() { return this.k.length; }
-  push(k, v) { const K = this.k, A = this.v; let i = K.length; K.push(k); A.push(v); while (i > 0) { const p = (i - 1) >> 1; if (K[p] <= k) break; K[i] = K[p]; A[i] = A[p]; i = p; } K[i] = k; A[i] = v; }
-  pop() { const K = this.k, A = this.v, rk = K[0], rv = A[0], lk = K.pop(), lv = A.pop(); if (K.length) { let i = 0; const n = K.length; while (true) { let l = 2 * i + 1, r = l + 1, m = i, mk = lk; if (l < n && K[l] < mk) { m = l; mk = K[l]; } if (r < n && K[r] < mk) { m = r; } if (m === i) break; K[i] = K[m]; A[i] = A[m]; i = m; } K[i] = lk; A[i] = lv; } return [rk, rv]; } }
-const nrm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-/* modello: rete piccola 11 -> 16 -> 1 (tangente iperbolica + logistica) */
-function predici(m, X, o) { const H = m.h; let z = m.b2; for (let k = 0; k < H; k++) { let a = m.b1[k]; for (let f = 0; f < m.nf; f++) a += m.w1[k * m.nf + f] * X[o + f]; z += m.w2[k] * Math.tanh(a); } return 1 / (1 + Math.exp(-z)); }
-module.exports = { segmenta, predici };
-
-</script>
-<script type="application/json" id="iaBase">{"nf":11,"h":16,"w1":[-0.3336,-0.32061,-1.83948,0.32136,0.14935,1.70636,-0.37284,4.94037,2.10773,1.37118,2.43839,-1.42589,-1.78869,0.30981,-1.26623,-1.42687,-0.63386,0.20995,-2.51721,3.13928,-1.55473,0.3381,0.14074,-0.05184,0.31292,-0.24721,-0.14085,-0.09599,0.32432,-0.05208,-0.12313,-0.02008,0.01843,1.84784,-2.02678,-1.66952,-1.33604,-1.72142,0.90134,-1.24703,0.8456,2.94289,-0.34799,0.50928,-2.80135,-1.21962,2.08303,0.90324,1.79956,-1.04598,0.01614,1.13594,-1.52401,-0.22273,-0.0801,-1.93301,0.97117,1.81101,0.2722,2.5664,1.1305,-0.50749,2.00127,3.53887,-1.58942,0.12166,0.32217,1.37178,0.82614,0.37572,-1.47278,0.21576,-0.05555,1.45114,2.47763,-2.43496,0.72737,-1.54145,1.77446,1.09343,0.04685,2.63862,2.62577,1.10812,0.68254,-0.67532,1.5792,0.81106,1.45532,2.03308,-1.26474,0.65678,0.94079,1.51072,0.89926,-0.73891,-5.04649,0.68466,0.15999,0.69941,1.85854,-2.58488,-2.99092,-0.13617,0.12619,0.89394,0.79782,-0.74927,3.20591,-1.21732,-0.42393,2.98972,-0.86129,-0.08238,-0.44053,-0.74708,-0.46745,0.39341,-3.70025,1.24122,-1.11259,-0.2558,-1.21059,1.80686,-0.93286,1.04032,-1.11278,1.46606,-0.7984,-3.75245,-0.83597,-0.96021,-1.09973,-0.62629,1.24907,0.08046,-3.85066,-2.74821,0.68542,2.08808,-1.21746,-0.94398,-0.3013,1.19324,0.2794,-1.33502,-0.20504,1.92264,1.06971,0.03704,0.61534,-1.34373,2.76822,-1.28462,0.69675,0.19064,1.073,-2.57344,0.76808,0.56428,0.30527,-2.1483,-2.06594,1.52584,0.11595,2.20299,0.7835,-4.52968,-0.14162,-1.41879,0.2603,-0.62566,0.35048,2.92657,-0.24233,0.52901],"b1":[-0.89809,-0.08153,-0.02859,0.18196,0.58727,0.24396,-1.5624,0.08782,-0.59578,1.85129,-1.06999,-0.39502,-2.45804,3.05803,2.07613,-0.10663],"w2":[-0.71732,-1.22223,0.01178,-1.26524,1.00836,-1.93061,-1.68416,1.06689,2.0095,2.53244,2.52993,1.86109,3.98805,2.48864,0.73612,-1.17085],"b2":-1.87381,"esempi":930000,"n":0}</script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -874,7 +565,6 @@ const PRESETS = { // tutti con un velo di lucentezza (base: cera e titanio)
   oro:      { label: 'Lega oro', color: '#d9b45a', rough: .22, metal: 1, phys: {} },
   guida:    { label: 'Dima (resina trasparente)', color: '#a9d8ff', rough: .15, metal: 0, op: .55, phys: { clearcoat: 1 } },
   dente:    { label: 'Dente (scale SR Vivodent)', color: '#e3d6b8', rough: .3, metal: 0, phys: { clearcoat: 1, clearcoatRoughness: .1, sheen: .3, sheenRoughness: .45, sheenColor: new THREE.Color('#eef3ff'), specularIntensity: .75, ior: 1.62 } },
-  denGen:   { label: 'Denti (SR Vivodent) + gengiva, riconosciuti in automatico', color: '#e3d6b8', rough: .3, metal: 0, phys: { clearcoat: 1, clearcoatRoughness: .12, sheen: .4, sheenRoughness: .45, sheenColor: new THREE.Color('#ffe4e4'), specularIntensity: .7, ior: 1.6 } },
   originale:{ label: 'Colori originali del file', color: '#ffffff', rough: .5, metal: 0, phys: { clearcoat: .2, clearcoatRoughness: .4 } },
 };
 const PRESET_CYCLE = ['gesso3s', 'zirconia', 'cera', 'gengiva', 'ceramica', 'gessoG', 'pmma', 'clinico'];
@@ -937,6 +627,7 @@ function computeToothH(ob) {
   g.setAttribute('tH', new THREE.BufferAttribute(h, 1)); ob._tH = g;
 }
 function buildMaterial(ob) {
+  if (ob.preset === 'denGen') ob.preset = 'dente';   /* la funzione «Denti e gengiva» è stata tolta: i vecchi oggetti diventano «Dente» */
   const p = PRESETS[ob.preset] || PRESETS.clinico;
   const useOrig = ob.preset === 'originale';
   const params = {
@@ -952,17 +643,11 @@ function buildMaterial(ob) {
   if (tex && ob.mesh.geometry.attributes.uv) { params.map = tex; if (!useOrig) params.color = new THREE.Color('#ffffff'); }
   const m = new THREE.MeshPhysicalMaterial({ ...params, ...(p.phys || {}) });
   m.envMap = scene.environment; m.envMapIntensity = p.metal ? 0.9 * LOOK.env / 0.5 : LOOK.env;
-  const dGen = ob.preset === 'denGen';
-  if (dGen && !ob.mesh.geometry.attributes.dg) {   /* primo uso: tutto dente finché il riconoscimento (qualche secondo) non ha finito */
-    ob.mesh.geometry.setAttribute('dg', new THREE.BufferAttribute(new Float32Array(ob.mesh.geometry.attributes.position.count).fill(1), 1)); ob._dgPronto = false;
-    setTimeout(() => dgRiconosci(ob), 50);
-  }
-  if (ob.preset === 'dente' || dGen) {
+  if (ob.preset === 'dente') {
     ob.shade = ob.shade || { s: 'dcl', c: 'A2', tr: 0.5, inv: false };
-    if (ob._tH !== ob.mesh.geometry || !ob.mesh.geometry.attributes.tH) { if (dGen) dgAltezza(ob); else computeToothH(ob); }
+    if (ob._tH !== ob.mesh.geometry || !ob.mesh.geometry.attributes.tH) computeToothH(ob);
     const z = shadeZone(ob.shade), C = v => new THREE.Color().setRGB(v[0], v[1], v[2], THREE.SRGBColorSpace);
     m.userData.dente = { uC: { value: C(z.col) }, uB: { value: C(z.body) }, uI: { value: C(z.inc) }, uO: { value: C(z.opal) }, uS: { value: 0.16 + 0.12 * (ob.shade.tr != null ? ob.shade.tr : 0.5) } };
-    if (dGen) m.userData.dente.uG = { value: new THREE.Color('#cf7a83') };
     ob.color = shadeHex(ob.shade);
   }
   addCavity(m);
@@ -979,7 +664,7 @@ function addCavity(m) {
     sh.uniforms.uCav = CAV;
     const D = m.userData.dente;
     if (D) {   /* dente: colletto → corpo → bordo incisale, più una luce "dentro" il dente (traslucenza), meno sul bordo */
-      Object.assign(sh.uniforms, D); const G = !!D.uG;
+      Object.assign(sh.uniforms, D);
       sh.vertexShader = 'attribute float tH;\nvarying float vTH;\nvarying vec3 vPosM;\nvarying vec3 vNM;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTH = tH; vPosM = position; vNM = normal;');
       sh.fragmentShader = 'uniform vec3 uC; uniform vec3 uB; uniform vec3 uI; uniform vec3 uO; uniform float uS;\nvarying float vTH;\nvarying vec3 vPosM;\nvarying vec3 vNM;\n' + sh.fragmentShader
         /* colletto → corpo → smalto; nello smalto si intravedono i mammelloni di dentina (fasce verticali),
@@ -999,23 +684,13 @@ function addCavity(m) {
   outgoingLight += uO * tFr * (0.12 + 0.3 * tEn) * cOcc;
   outgoingLight *= 1.0 + 0.14 * smoothstep(0.965, 0.995, vTH);
   #include <opaque_fragment>`);
-      if (G) {   /* denti + gengiva in un solo oggetto: l'attributo dg (1 dente, 0 gengiva) sceglie il colore; la gengiva non ha smalto né opalescenza */
-        sh.vertexShader = 'attribute float dg;\nvarying float vDG;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDG = dg;');
-        sh.fragmentShader = 'uniform vec3 uG;\nvarying float vDG;\n' + sh.fragmentShader
-          .replace('diffuseColor.rgb = tCol *', 'tCol = mix(uG, tCol, vDG);\n  diffuseColor.rgb = tCol *')
-          .replace('float tEn = smoothstep(0.45, 0.95, vTH) * tUp;', 'float tEn = smoothstep(0.45, 0.95, vTH) * tUp * vDG;')
-          .replace('diffuseColor.rgb * uS * cOcc', 'diffuseColor.rgb * uS * vDG * cOcc')
-          .replace('outgoingLight += uO * tFr', 'outgoingLight += vDG * uO * tFr')
-          .replace('outgoingLight *= 1.0 - 0.08 *', 'outgoingLight *= 1.0 - vDG * 0.08 *')
-          .replace('outgoingLight *= 1.0 + 0.14 *', 'outgoingLight *= 1.0 + vDG * 0.14 *');
-      }
     }
     sh.vertexShader = 'attribute float cav;\nvarying float vCav;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCav = cav;');
     sh.fragmentShader = 'uniform float uCav;\nvarying float vCav;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n  float cOcc = clamp(1.0 - uCav * max(vCav, 0.0) * 0.42, 0.58, 1.0);\n  diffuseColor.rgb *= cOcc * (1.0 + uCav * max(-vCav, 0.0) * 0.1);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= cOcc; reflectedLight.indirectSpecular *= cOcc; reflectedLight.directSpecular *= mix(1.0, cOcc, 0.5);');
   };
-  m.customProgramCacheKey = () => m.userData.dente ? (m.userData.dente.uG ? 'cav4g' : 'cav4d') : 'cav1';
+  m.customProgramCacheKey = () => m.userData.dente ? 'cav4d' : 'cav1';
 }
 function computeCavity(g) {
   const P = g.attributes.position.array, N = g.attributes.normal.array, n = P.length / 3; if (!g.index || n < 4) return;
@@ -1082,11 +757,6 @@ function setGeometry(ob, g, rebuildBVH = true) {
   if (g.index) { if (!g.attributes.normal) g.computeVertexNormals(); computeCavity(g); }
   ob.mesh.geometry = g;
   if (old !== g) { old.disposeBoundsTree && old.disposeBoundsTree(); old.dispose(); }
-  if (ob.preset === 'denGen') {   /* denti+gengiva: stessi vertici (Freeforming) → si tiene la colorazione; geometria cambiata (taglio) → si rifà */
-    const od = old.attributes.dg;
-    if (od && od !== g.attributes.dg && od.count === g.attributes.position.count) g.setAttribute('dg', od.clone());
-    if (g.attributes.dg) { ob._tH = null; buildMaterial(ob); } else { ob._dgFix = null; buildMaterial(ob); }
-  }
   if (ob.preset === 'dente') { computeToothH(ob); buildMaterial(ob); }
   touch(ob, true);
   updateObjInfo();
@@ -1123,7 +793,7 @@ function renderObjList() {
   }
 }
 /* materiali proposti (pochi): gli altri restano solo per aprire i link vecchi */
-const MAT_UI = [['gesso3s', 'Gesso'], ['dente', 'Dente'], ['denGen', 'Denti+gengiva'], ['gengiva', 'Gengiva'], ['cera', 'Cera'], ['guida', 'Trasparente'], ['titanio', 'Metallo'], ['originale', 'Originale']];
+const MAT_UI = [['gesso3s', 'Gesso'], ['dente', 'Dente'], ['gengiva', 'Gengiva'], ['cera', 'Cera'], ['guida', 'Trasparente'], ['titanio', 'Metallo'], ['originale', 'Originale']];
 const COL_UI = ['#d2bd8c', '#e6dcc4', '#e2c27a', '#c4cad3', '#86aacb', '#d47f87', '#9fc4a8', '#f1ece2'];
 const pMat = $('#pMat');
 function renderProps() {
@@ -1132,7 +802,7 @@ function renderProps() {
   if (!ob) return;
   $('#pName').value = ob.name;
   pMat.innerHTML = MAT_UI.filter(([k]) => k !== 'originale' || ob.hasColor || ob.origMap || ob.preset === 'originale').map(([k, l]) => `<button data-m="${k}" class="${ob.preset === k ? 'on' : ''}"><i style="background:${k === 'originale' ? 'linear-gradient(135deg,#e9d7b5,#c97c7c)' : PRESETS[k].color}"></i>${l}</button>`).join('');
-  const dente = ob.preset === 'dente' || ob.preset === 'denGen', orig = ob.preset === 'originale';
+  const dente = ob.preset === 'dente', orig = ob.preset === 'originale';
   $('#pCol').classList.toggle('hidden', dente || orig);
   if (!dente && !orig) $('#pSw').innerHTML = COL_UI.map(c => `<button data-c="${c}" class="${ob.color.toLowerCase() === c ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('') + `<input type="color" id="pColor" value="${ob.color}" title="Altro colore">`;
   renderShade(ob);
@@ -1141,12 +811,12 @@ function renderProps() {
   updateObjInfo();
 }
 function renderShade(ob) {
-  const on = ob.preset === 'dente' || ob.preset === 'denGen'; $('#pShade').classList.toggle('hidden', !on); if (!on) return;
+  const on = ob.preset === 'dente'; $('#pShade').classList.toggle('hidden', !on); if (!on) return;
   const sh = ob.shade, S0 = SHADES[sh.s] || SHADES.dcl;
   document.querySelectorAll('#shSeg button').forEach(b => b.classList.toggle('on', b.dataset.sc === sh.s));
   $('#shGrid').innerHTML = S0.c.map(x => `<button data-sh="${x[0]}" class="${x[0] === sh.c ? 'on' : ''}" title="${S0.nome} ${x[0]}${/^BL/.test(x[0]) ? ' (valore stimato)' : ''}"><i style="background:${rgbHex(lab2rgb(x[1], x[2], x[3]))}"></i><span>${x[0]}</span></button>`).join('');
 }
-function setShade(fn) { const ob = S.selected; if (!ob || (ob.preset !== 'dente' && ob.preset !== 'denGen')) return; fn(ob.shade); buildMaterial(ob); renderShade(ob); renderObjList(); }
+function setShade(fn) { const ob = S.selected; if (!ob || ob.preset !== 'dente') return; fn(ob.shade); buildMaterial(ob); renderShade(ob); renderObjList(); }
 $('#shSeg').onclick = e => { const b = e.target.closest('[data-sc]'); if (!b) return; setShade(sh => { if (sh.s === b.dataset.sc) return; sh.s = b.dataset.sc; sh.c = sh.s === 'pe' ? '2A' : 'A2'; }); };
 $('#shGrid').onclick = e => { const b = e.target.closest('[data-sh]'); if (b) setShade(sh => { sh.c = b.dataset.sh; }); };
 $('#shInv').onclick = () => setShade(sh => { sh.inv = !sh.inv; ob_tHreset(); });
@@ -1159,7 +829,6 @@ function updateObjInfo() {
 }
 $('#pName').oninput = e => { const ob = S.selected; if (!ob) return; ob.name = e.target.value.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Oggetto'; const it = $('#objList .it.sel .nm'); if (it) { it.textContent = ob.name; it.title = ob.name; } };
 $('#pName').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-$('#pDenti').onclick = () => { if (!S.selected) return; setTool('denti'); if (!S.selected._dgPronto) { if (S.selected._dgFix) S.selected._dgFix.fill(255); dgRiconosci(S.selected); } };
 pMat.onclick = e => { const b = e.target.closest('[data-m]'); const ob = S.selected; if (!b || !ob) return; ob.preset = b.dataset.m; const p = PRESETS[ob.preset]; ob.color = p.color; ob.wire = false; ob.opacity = p.op || 1; buildMaterial(ob); renderProps(); renderObjList(); };
 $('#pSw').onclick = e => { const b = e.target.closest('[data-c]'); const ob = S.selected; if (!b || !ob) return; ob.color = b.dataset.c; ob.mesh.material.color.set(ob.color); renderProps(); renderObjList(); dirty(); };
 $('#pSw').oninput = e => { if (e.target.id !== 'pColor') return; const ob = S.selected; ob.color = e.target.value; ob.mesh.material.color.set(ob.color); renderObjList(); dirty(); };
@@ -1270,7 +939,6 @@ function doUndo() {
   const u = S.undo.pop(); if (!u) return toast('Niente da annullare.');
   if (u.type === 'matrix') { u.obj.mesh.matrix.copy(u.m); u.obj.mesh.matrix.decompose(u.obj.mesh.position, u.obj.mesh.quaternion, u.obj.mesh.scale); touch(u.obj, false); }
   if (u.type === 'geom') { u.g.computeBoundsTree(); setGeometry(u.obj, u.g, false); }
-  if (u.type === 'dg' && u.obj.mesh.geometry === u.g && u.g.attributes.dg) { u.g.attributes.dg.array.set(u.dg); u.g.attributes.dg.needsUpdate = true; u.obj._dgFix = u.fix; dgAltezza(u.obj); g_tHupd(u.obj); }
   if (u.type === 'image') { u.img.canvas.width = u.data.width; u.img.canvas.height = u.data.height; u.img.canvas.getContext('2d').putImageData(u.data, 0, 0); imageChanged(u.img); }
   dirty(); toast('Annullato.');
 }
@@ -1788,10 +1456,9 @@ const ICONS = {
   align: '<path d="M4 6h10M4 12h16M4 18h7"/><path d="M17 15l3 3-3 3"/>',
   photoAlign: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="11" r="3.2"/><path d="M8 16.5c1.2-1.2 2.5-1.8 4-1.8s2.8.6 4 1.8"/><path d="M3 9h3M18 9h3" stroke-dasharray="1 1.5"/>',
   dies: '<path d="M8.2 11.5L7 5.5C8.6 3.6 15.4 3.6 17 5.5l-1.2 6"/><path d="M4.5 11.5h15"/><path d="M6.5 11.5l1.5 8.5h8l1.5-8.5"/><path d="M10 15.5h4" stroke-dasharray="1.5 1.5"/>',
-  denti: '<path d="M7 4c-2 0-3 2-3 4 0 3 1 5 2 8 .5 2 1 4 2 4s1.3-3 2-5c.5-1.5 1.5-1.5 2 0 .7 2 1 5 2 5s1.5-2 2-4c1-3 2-5 2-8 0-2-1-4-3-4-1.5 0-2.5 1-4 1S8.5 4 7 4z"/><path d="M4 13c3 1.5 13 1.5 16 0" stroke-dasharray="1.6 1.6"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
 };
-const TOOLS = [['orbit', 'Orbita / seleziona'], ['move', 'Sposta'], ['rotate', 'Ruota'], 'sep', ['plane', 'Taglio con piano'], ['lasso', 'Ritaglio a lazo'], ['sculpt', 'Freeforming'], 'sep', ['measure', 'Misura'], ['align', 'Allinea'], ['photoAlign', 'Allinea foto e modello'], ['dies', 'Estrai monconi (carotaggio)'], ['denti', 'Denti e gengiva (riconoscimento automatico + IA)'], 'sep', ['undo', 'Annulla (Ctrl+Z)']];
+const TOOLS = [['orbit', 'Orbita / seleziona'], ['move', 'Sposta'], ['rotate', 'Ruota'], 'sep', ['plane', 'Taglio con piano'], ['lasso', 'Ritaglio a lazo'], ['sculpt', 'Freeforming'], 'sep', ['measure', 'Misura'], ['align', 'Allinea'], ['photoAlign', 'Allinea foto e modello'], ['dies', 'Estrai monconi (carotaggio)'], 'sep', ['undo', 'Annulla (Ctrl+Z)']];
 $('#tools').innerHTML = TOOLS.map(t => t === 'sep' ? '<div class="sep"></div>' : `<button data-tool="${t[0]}" title="${t[1]}"><svg viewBox="0 0 24 24">${ICONS[t[0]]}</svg></button>`).join('');
 $$('#tools button').forEach(b => b.onclick = () => b.dataset.tool === 'undo' ? doUndo() : setTool(b.dataset.tool));
 let toolPanelRefresh = null;
@@ -1804,9 +1471,8 @@ function setTool(t) {
   if (S.tool === 'align') alignTool.clearMarkers();
   if (S.tool === 'dies') dieTool.exit();
   if (S.tool === 'photoAlign') photoAlign.exit();
-  if (S.tool === 'denti') { dgPen.ring.visible = false; dgPen.on = null; }
   tcontrols.detach();
-  S.tool = t; toolPanelRefresh = null; tp.classList.toggle('left', t === 'photoAlign'); tp.classList.toggle('dg', t === 'denti');
+  S.tool = t; toolPanelRefresh = null; tp.classList.toggle('left', t === 'photoAlign');
   $$('#tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   tp.classList.add('hidden'); tp.innerHTML = '';
   const panel = (title, html) => {
@@ -1835,7 +1501,6 @@ function setTool(t) {
   if (t === 'align') alignTool.panel(panel);
   if (t === 'dies') dieTool.enter(panel);
   if (t === 'photoAlign') photoAlign.enter(panel);
-  if (t === 'denti') dgPanel(panel);
   dirty();
 }
 function attachGizmo() {
@@ -1866,25 +1531,21 @@ pane3d.addEventListener('pointerdown', e => {
   if (S.tool === 'lasso') { grab(); lasso.start(e); toolPointers++; }
   else if (S.tool === 'sculpt') { if (sculpt.start(e)) { grab(); toolPointers++; } }
   else if (S.tool === 'dies') { if (dieTool.down(e)) { grab(); toolPointers++; } }
-  else if (S.tool === 'denti') { if (dgPen.start(e)) { grab(); toolPointers++; } }
 }, true);
 let toolPointers = 0;
-function cancelToolDrag() { if (dieTool.drag) dieTool.up(); if (sculpt.stroke) sculpt.end(); if (dgPen.on) dgPen.end(); if (lasso.active) { lasso.active = false; lasso.pts = []; lasso.draw(); } toolPointers = 0; }
+function cancelToolDrag() { if (dieTool.drag) dieTool.up(); if (sculpt.stroke) sculpt.end(); if (lasso.active) { lasso.active = false; lasso.pts = []; lasso.draw(); } toolPointers = 0; }
 pane3d.addEventListener('pointerup', () => { toolPointers = Math.max(0, toolPointers - 1); }, true);
 pane3d.addEventListener('pointercancel', () => cancelToolDrag(), true);
 addEventListener('pointermove', e => {
   if (dieTool.drag) { dieTool.move(e); return; }
   if (lasso.active) lasso.move(e);
   else if (sculpt.stroke) sculpt.move(e);
-  else if (dgPen.on) dgPen.move(e);
   else if (S.tool === 'sculpt' && e.target === renderer.domElement) sculpt.hover(e);
-  else if (S.tool === 'denti' && e.target === renderer.domElement) dgPen.hover(e);
 });
 addEventListener('pointerup', e => {
   if (dieTool.drag) { dieTool.up(); downInfo = null; return; }
   if (lasso.active) return lasso.end(e);
   if (sculpt.stroke) return sculpt.end(e);
-  if (dgPen.on) { downInfo = null; return dgPen.end(); }
   if (!downInfo || e.target !== renderer.domElement) return;
   const moved = Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) > 4; lastMoved = moved; const b = downInfo.b; downInfo = null;
   if (moved || b !== 0) return;
@@ -1900,192 +1561,6 @@ renderer.domElement.addEventListener('click', e => {
   if (S.tool !== 'orbit') return;
   if (!lastMoved) { const h = hitObjects(e); if (h && h.object.userData.ob && h.object.userData.ob !== S.selected) select(h.object.userData.ob); }
 });
-
-/* ---------- denti / gengiva automatico + IA locale che impara dal pennello ----------
-   Il riconoscimento (stesso codice provato su oltre 60 scansioni) gira in un "Worker" del browser, così la pagina non si blocca.
-   L'IA è una piccola rete (11 → 16 → 1) che dà un parere per ogni punto; le correzioni a pennello la allenano.
-   Il modello allenato si salva nella superApp (impostazioni dello script) e sul computer: è gratis, locale e resta per sempre. */
-const DG_GLUE = `
-const ST = {};
-function seg(d) {
-  const P = d.pos, I = d.idx, n = P.length / 3, soup = new Float32Array(I.length * 3);
-  for (let k = 0; k < I.length; k++) { const v = I[k] * 3; soup[k * 3] = P[v]; soup[k * 3 + 1] = P[v + 1]; soup[k * 3 + 2] = P[v + 2]; }
-  let fissi = null; const old = ST[d.id];
-  if (d.fix && old && old.n === n) { fissi = new Int8Array(old.nV).fill(-1); for (let g = 0; g < n; g++) if (d.fix[g] !== 255) fissi[old.g2w[g]] = d.fix[g]; }
-  const r = segmenta(soup, { conf: 1, modello: d.mod, sens: d.sens, fissi });
-  const g2w = new Int32Array(n); for (let k = 0; k < I.length; k++) g2w[I[k]] = r.T[k];
-  const lab = new Uint8Array(n); for (let g = 0; g < n; g++) lab[g] = r.labV[g2w[g]] === 1 ? 1 : 0;
-  ST[d.id] = { n, nV: r.nV, g2w, FE: r.FE, NF: r.NF, CONF: r.CONF, labV: r.labV };
-  return { lab, up: r.up };
-}
-function allena(d) {
-  const st = ST[d.id]; if (!st || st.n !== d.fix.length) throw new Error('prima esegui il riconoscimento');
-  const NF = st.NF, FE = st.FE, X = [], Y = [], W = [], seen = new Set();
-  for (let g = 0; g < d.fix.length; g++) { if (d.fix[g] === 255) continue; const w = st.g2w[g]; if (seen.has(w)) continue; seen.add(w); X.push(w); Y.push(d.fix[g]); W.push(6); }
-  const nCor = X.length; if (!nCor) throw new Error('nessuna correzione da imparare');
-  const cand = []; for (let i = 0; i < st.nV; i++) if (st.CONF[i] > 1 && !seen.has(i)) cand.push(i);
-  for (let k = 0, m = Math.min(cand.length, Math.max(4000, nCor * 3)); k < m; k++) { const i = cand[Math.floor(Math.random() * cand.length)]; X.push(i); Y.push(st.labV[i] === 1 ? 1 : 0); W.push(1); }
-  const m = d.mod, H = m.h, w1 = Float64Array.from(m.w1), b1 = Float64Array.from(m.b1), w2 = Float64Array.from(m.w2); let b2 = m.b2;
-  const PP = [w1, b1, w2], M = PP.map(p => new Float64Array(p.length)), V = PP.map(p => new Float64Array(p.length)); let mb = 0, vb = 0, t = 0;
-  const lr = 0.004, B = 128, ord = X.map((_, i) => i), h = new Float64Array(H);
-  for (let ep = 0; ep < 5; ep++) {
-    for (let k = ord.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); const x = ord[k]; ord[k] = ord[j]; ord[j] = x; }
-    for (let s0 = 0; s0 < ord.length; s0 += B) {
-      const G = PP.map(p => new Float64Array(p.length)); let gb = 0, ws = 0;
-      for (let s = s0; s < Math.min(ord.length, s0 + B); s++) {
-        const q = ord[s], o = X[q] * NF; let z = b2;
-        for (let k = 0; k < H; k++) { let a = b1[k]; for (let f = 0; f < NF; f++) a += w1[k * NF + f] * FE[o + f]; h[k] = Math.tanh(a); z += w2[k] * h[k]; }
-        const p = 1 / (1 + Math.exp(-z)), e = (p - Y[q]) * W[q]; ws += W[q]; gb += e;
-        for (let k = 0; k < H; k++) { G[2][k] += e * h[k]; const dh = e * w2[k] * (1 - h[k] * h[k]); G[1][k] += dh; for (let f = 0; f < NF; f++) G[0][k * NF + f] += dh * FE[o + f]; }
-      }
-      t++;
-      PP.forEach((p, qq) => { for (let k = 0; k < p.length; k++) { const g = G[qq][k] / ws; M[qq][k] = 0.9 * M[qq][k] + 0.1 * g; V[qq][k] = 0.999 * V[qq][k] + 0.001 * g * g; p[k] -= lr * (M[qq][k] / (1 - 0.9 ** t)) / (Math.sqrt(V[qq][k] / (1 - 0.999 ** t)) + 1e-8); } });
-      const g = gb / ws; mb = 0.9 * mb + 0.1 * g; vb = 0.999 * vb + 0.001 * g * g; b2 -= lr * (mb / (1 - 0.9 ** t)) / (Math.sqrt(vb / (1 - 0.999 ** t)) + 1e-8);
-    }
-  }
-  const r5 = a => Array.from(a, v => +v.toFixed(5));
-  const mm = { nf: NF, h: H, w1: r5(w1), b1: r5(b1), w2: r5(w2), b2: +b2.toFixed(5), n: (m.n || 0) + nCor };
-  let ok = 0; for (let q = 0; q < nCor; q++) ok += (predici(mm, FE, X[q] * NF) > 0.5) === !!Y[q];
-  return { mod: mm, nCor, acc: ok / nCor };
-}
-if (typeof document === 'undefined') onmessage = e => { const d = e.data; try { const r = d.t === 'seg' ? seg(d) : allena(d); postMessage({ q: d.q, ok: true, r }, r.lab ? [r.lab.buffer] : []); } catch (err) { postMessage({ q: d.q, ok: false, err: String(err && err.message || err) }); } };
-`;
-const DG = { worker: null, wait: new Map(), seq: 0, modello: null, sens: 1, loc: null };
-const dgSrc = () => 'const process = { env: {} }; const module = {};\n' + $('#segSrc').textContent + '\n' + DG_GLUE;
-function dgLocale(msg) {   /* senza Worker: stesso codice, nella pagina (si blocca qualche secondo) */
-  if (!DG.loc) DG.loc = new Function(dgSrc() + '\nreturn { seg, allena };')();
-  return new Promise((ok, no) => setTimeout(() => { try { ok(msg.t === 'seg' ? DG.loc.seg(msg) : DG.loc.allena(msg)); } catch (e) { no(e); } }, 30));
-}
-function dgChiedi(msg) {
-  if (DG.worker === null) {
-    try {
-      DG.worker = new Worker(URL.createObjectURL(new Blob([dgSrc()], { type: 'text/javascript' })));
-      DG.worker.onmessage = e => { const p = DG.wait.get(e.data.q); if (!p) return; DG.wait.delete(e.data.q); e.data.ok ? p.ok(e.data.r) : p.no(new Error(e.data.err)); };
-      DG.worker.onerror = ev => { ev.preventDefault && ev.preventDefault(); DG.worker.terminate(); DG.worker = false; const pend = [...DG.wait.values()]; DG.wait.clear(); pend.forEach(p => dgLocale(p.msg).then(p.ok, p.no)); };
-    } catch (e) { DG.worker = false; }
-  }
-  if (!DG.worker) return dgLocale(msg);
-  return new Promise((ok, no) => { msg.q = ++DG.seq; DG.wait.set(msg.q, { ok, no, msg }); DG.worker.postMessage(msg); });
-}
-function dgModello() {
-  if (DG.modello) return DG.modello;
-  try { const l = JSON.parse(localStorage.getItem('3dlab-ia') || 'null'); if (l && l.w1) DG.modello = l; } catch (e) { }
-  if (!DG.modello) DG.modello = JSON.parse($('#iaBase').textContent);
-  gsCall('tdl_iaCarica').then(t => { if (!t) return; const m = JSON.parse(t); if (m && m.w1 && (m.t || 0) > (DG.modello.t || 0)) { DG.modello = m; try { localStorage.setItem('3dlab-ia', t); } catch (e) { } dgInfo(); } }).catch(() => { });
-  return DG.modello;
-}
-function dgSalva() {
-  DG.modello.t = Date.now(); const t = JSON.stringify(DG.modello); try { localStorage.setItem('3dlab-ia', t); } catch (e) { }
-  return gsCall('tdl_iaSalva', t).then(() => true, () => false);
-}
-function dgInfo(msg) {
-  const el = $('#dgIA'); if (el) el.textContent = `Correzioni imparate dall'IA: ${(dgModello().n || 0).toLocaleString('it-IT')} punti`;
-  if (msg != null && $('#dgStato')) $('#dgStato').textContent = msg;
-}
-/* altezza locale del dente (colletto → bordo) solo sui punti "dente", lungo l'asse occlusale trovato dal riconoscimento */
-function dgAltezza(ob) {
-  const g = ob.mesh.geometry, P = g.attributes.position.array, n = P.length / 3, D = g.attributes.dg.array, up = ob._dgUp || [0, 0, 1];
-  const a = Math.abs(up[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], e1 = [up[1] * a[2] - up[2] * a[1], up[2] * a[0] - up[0] * a[2], up[0] * a[1] - up[1] * a[0]];
-  const l = Math.hypot(...e1); e1[0] /= l; e1[1] /= l; e1[2] /= l; const e2 = [up[1] * e1[2] - up[2] * e1[1], up[2] * e1[0] - up[0] * e1[2], up[0] * e1[1] - up[1] * e1[0]];
-  const U = new Float32Array(n), Vv = new Float32Array(n), Z = new Float32Array(n); let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
-  for (let i = 0; i < n; i++) { const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; U[i] = x * e1[0] + y * e1[1] + z * e1[2]; Vv[i] = x * e2[0] + y * e2[1] + z * e2[2]; Z[i] = x * up[0] + y * up[1] + z * up[2]; if (U[i] < u0) u0 = U[i]; if (U[i] > u1) u1 = U[i]; if (Vv[i] < v0) v0 = Vv[i]; if (Vv[i] > v1) v1 = Vv[i]; }
-  const cs = 1.5, W = Math.ceil((u1 - u0) / cs) + 1, H = Math.ceil((v1 - v0) / cs) + 1, cl = new Int32Array(n);
-  let lo = new Float32Array(W * H).fill(Infinity), hi = new Float32Array(W * H).fill(-Infinity);
-  for (let i = 0; i < n; i++) { const c = Math.floor((U[i] - u0) / cs) + W * Math.floor((Vv[i] - v0) / cs); cl[i] = c; if (D[i] < 0.5) continue; if (Z[i] < lo[c]) lo[c] = Z[i]; if (Z[i] > hi[c]) hi[c] = Z[i]; }
-  for (const pass of [0, 1]) {
-    const l2 = new Float32Array(W * H).fill(Infinity), h2 = new Float32Array(W * H).fill(-Infinity);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let A = Infinity, B = -Infinity; for (let k = -2; k <= 2; k++) { const xx = pass ? x : x + k, yy = pass ? y + k : y; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const c = xx + W * yy; if (lo[c] < A) A = lo[c]; if (hi[c] > B) B = hi[c]; } l2[x + W * y] = A; h2[x + W * y] = B; }
-    lo = l2; hi = h2;
-  }
-  const h = new Float32Array(n); for (let i = 0; i < n; i++) { const A = lo[cl[i]], B = hi[cl[i]]; h[i] = isFinite(A) ? Math.min(1, Math.max(0, (Z[i] - A) / Math.max(B - A, 3))) : 0; }
-  g.setAttribute('tH', new THREE.BufferAttribute(h, 1)); ob._tH = g;
-}
-function dgApplica(ob, lab, up) {
-  const g = ob.mesh.geometry; g.setAttribute('dg', new THREE.BufferAttribute(Float32Array.from(lab), 1));
-  if (up) ob._dgUp = up;
-  ob._dgFix = ob._dgFix && ob._dgFix.length === lab.length ? ob._dgFix : new Uint8Array(lab.length).fill(255);
-  if (ob.preset !== 'denGen') { ob.preset = 'denGen'; ob.color = PRESETS.denGen.color; }
-  ob.shade = ob.shade || { s: 'dcl', c: 'A2', tr: 0.5, inv: false };
-  dgAltezza(ob); buildMaterial(ob); if (S.selected === ob) renderProps(); renderObjList();
-}
-async function dgRiconosci(ob, conCorrezioni = false) {
-  if (!ob || ob._dgBusy) return; const g = ob.mesh.geometry; if (!g.index) return toast('Questo oggetto non si può analizzare.', 'err');
-  ob._dgBusy = true; const t0 = performance.now(); dgInfo('Riconoscimento in corso…');
-  try {
-    const fix = conCorrezioni && ob._dgFix && ob._dgFix.length === g.attributes.position.count ? ob._dgFix.slice() : null;
-    const r = await dgChiedi({ t: 'seg', id: ob.id, pos: Float32Array.from(g.attributes.position.array), idx: Uint32Array.from(g.index.array), mod: dgModello(), sens: DG.sens, fix });
-    if (ob.mesh.geometry !== g) return;
-    dgApplica(ob, r.lab, r.up); ob._dgPronto = true;
-    let nd = 0; for (const v of r.lab) nd += v;
-    dgInfo(`Fatto in ${((performance.now() - t0) / 1000).toFixed(1).replace('.', ',')} s · denti ${Math.round(nd / r.lab.length * 100)}% della superficie`);
-  } catch (e) { dgInfo(''); toast('Riconoscimento non riuscito: ' + e.message, 'err'); }
-  finally { ob._dgBusy = false; }
-}
-async function dgImpara(ob) {
-  if (!ob || !ob._dgFix) return false; let n = 0; for (const v of ob._dgFix) if (v !== 255) n++;
-  if (!n || !ob._dgPronto) return false;
-  dgInfo('L\'IA sta imparando dalle correzioni…');
-  const r = await dgChiedi({ t: 'allena', id: ob.id, mod: dgModello(), fix: ob._dgFix.slice() });
-  DG.modello = r.mod; const salv = await dgSalva(); dgInfo();
-  toast(`IA allenata su ${r.nCor.toLocaleString('it-IT')} punti corretti (ne riconosce ora il ${Math.round(r.acc * 100)}%)${salv ? '' : ' · salvata solo su questo computer'}.`);
-  return true;
-}
-const dgPen = {
-  mode: null, radius: 1.5, on: null,
-  ring: (() => { const r = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), new THREE.MeshBasicMaterial({ color: 0x2f9e6a, side: THREE.DoubleSide, depthTest: false, transparent: true })); r.renderOrder = 999; r.visible = false; r.raycast = () => { }; return r; })(),
-  ok() { const ob = S.selected; return !!(S.tool === 'denti' && this.mode && ob && ob.visible && ob.mesh.geometry.attributes.dg); },
-  hover(e) {
-    const h = this.ok() ? hitObjects(e, [S.selected]) : null; this.ring.visible = !!h;
-    if (h) { const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); this.ring.position.copy(h.point).addScaledVector(n, 0.02); this.ring.lookAt(h.point.clone().add(n)); this.ring.scale.setScalar(this.radius); this.ring.material.color.set(this.mode === 'd' ? 0xe8dcc0 : 0xd47f87); }
-    dirty();
-  },
-  start(e) {
-    if (!this.ok()) return false; const h = hitObjects(e, [S.selected]); if (!h) return false;
-    const ob = S.selected, g = ob.mesh.geometry;
-    pushUndo({ type: 'dg', obj: ob, g, dg: g.attributes.dg.array.slice(), fix: ob._dgFix.slice() });
-    this.on = { ob, inv: ob.mesh.matrixWorld.clone().invert(), sc: ob.mesh.getWorldScale(new THREE.Vector3()).x || 1 };
-    this.paint(h); return true;
-  },
-  move(e) { const h = hitObjects(e, [this.on.ob]); if (h) this.paint(h); this.hover(e); },
-  paint(h) {
-    const { ob, inv, sc } = this.on, g = ob.mesh.geometry, P = g.attributes.position.array, D = g.attributes.dg.array, F = ob._dgFix;
-    const lp = h.point.clone().applyMatrix4(inv), r2 = (this.radius / sc) ** 2, v = this.mode === 'd' ? 1 : 0;
-    for (let i = 0, n = P.length / 3; i < n; i++) { const dx = P[3 * i] - lp.x, dy = P[3 * i + 1] - lp.y, dz = P[3 * i + 2] - lp.z; if (dx * dx + dy * dy + dz * dz < r2) { D[i] = v; F[i] = v; } }
-    g.attributes.dg.needsUpdate = true; dirty();
-  },
-  end() { const ob = this.on && this.on.ob; this.on = null; if (ob) { dgAltezza(ob); g_tHupd(ob); } },
-};
-function g_tHupd(ob) { const a = ob.mesh.geometry.attributes.tH; if (a) a.needsUpdate = true; dirty(); }
-function dgPanel(panel) {
-  panel('Denti e gengiva', `<p>Riconosce da solo denti (colore <b>SR Vivodent</b>) e gengiva (rosa) sull'oggetto selezionato. Resta un solo oggetto.</p>
-    <div class="row btns"><button id="dgVai">Riconosci denti e gengiva</button></div>
-    <p id="dgStato" style="min-height:1.3em;margin:6px 0"></p>
-    <div class="row"><label title="Più alta: il confine segue di più il solco del colletto">Colletto</label><input type="range" id="dgSens" min="0.4" max="2.2" step="0.1"><span class="v" id="dgSensV"></span></div>
-    <h5 style="margin:10px 0 4px">Correggi a pennello</h5>
-    <div class="seg" style="display:flex;margin-bottom:6px" id="dgSeg"><button data-dp="d" style="flex:1">Dente</button><button data-dp="g" style="flex:1">Gengiva</button><button data-dp="" style="flex:1">Ruota vista</button></div>
-    <div class="row"><label>Raggio</label><input type="range" id="dgR" min="0.3" max="5" step="0.1"><span class="v" id="dgRV"></span></div>
-    <div class="row btns"><button id="dgRic">Ricalcola con le correzioni</button></div>
-    <p style="margin:4px 0">«Ricalcola» insegna prima le correzioni all'IA, poi rifà il confine tenendole ferme. L'IA migliora a ogni caso corretto.</p>
-    <p id="dgIA" class="note" style="margin:8px 0 4px"></p>
-    <div class="row btns"><button id="dgReset" title="Torna al modello di partenza">IA di partenza</button></div>`);
-  const sync = () => { $$('#dgSeg [data-dp]').forEach(b => b.classList.toggle('on', b.dataset.dp === (dgPen.mode || ''))); $('#dgR').value = dgPen.radius; $('#dgRV').textContent = dgPen.radius.toFixed(1).replace('.', ',') + ' mm'; $('#dgSens').value = DG.sens; $('#dgSensV').textContent = DG.sens.toFixed(1).replace('.', ','); };
-  $$('#dgSeg [data-dp]').forEach(b => b.onclick = () => { dgPen.mode = b.dataset.dp || null; if (!dgPen.mode) dgPen.ring.visible = false; sync(); dirty(); });
-  $('#dgR').oninput = e => { dgPen.radius = +e.target.value; sync(); };
-  $('#dgSens').oninput = e => { DG.sens = +e.target.value; sync(); };
-  $('#dgSens').onchange = () => { if (S.selected && S.selected._dgPronto) dgRiconosci(S.selected, true); };
-  $('#dgVai').onclick = () => { if (needSel('Seleziona prima l\'arcata nella lista a sinistra.')) { const ob = S.selected; if (ob._dgFix) ob._dgFix.fill(255); dgRiconosci(ob); } };
-  $('#dgRic').onclick = async () => {
-    const ob = S.selected; if (!ob || !ob._dgPronto) return toast('Prima premi «Riconosci denti e gengiva».', 'err');
-    try { await dgImpara(ob); } catch (e) { toast('IA: ' + e.message, 'err'); }
-    dgRiconosci(ob, true);
-  };
-  $('#dgReset').onclick = async e => {   /* due clic: il primo chiede conferma */
-    const b = e.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Sicuro? Clicca di nuovo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'IA di partenza'; }, 4000); return; }
-    delete b.dataset.ok; b.textContent = 'IA di partenza';
-    DG.modello = JSON.parse($('#iaBase').textContent); DG.modello.n = 0; await dgSalva(); dgInfo(); toast('IA riportata al modello di partenza (la versione precedente resta salvata come copia nella superApp).'); };
-  sync(); dgModello(); dgInfo(S.selected && S.selected._dgPronto ? 'Pronto: puoi correggere a pennello.' : '');
-  if (!dgPen.ring.parent) helpers.add(dgPen.ring);
-}
 
 /* ---------- taglio con piano ---------- */
 const planeTool = {
@@ -2747,10 +2222,9 @@ async function buildPackage(sel, opts) {
     if (I) files[key + '_i.bin'] = new Uint8Array(I.buffer);
     let hasCol = false, hasUv = false;
     if (g.attributes.color && ob.preset === 'originale') { const c = g.attributes.color.array; const u = new Uint8Array(c.length); for (let i = 0; i < c.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, c[i])) * 255); files[key + '_c.bin'] = u; hasCol = true; }
-    let hasDg = false; if (ob.preset === 'denGen' && g.attributes.dg && g.attributes.dg.count === P.length / 3) { files[key + '_d.bin'] = Uint8Array.from(g.attributes.dg.array, v => v > 0.5 ? 1 : 0); hasDg = true; }
     if (g.attributes.uv && ob.texImage && imgIds.has(ob.texImage)) { files[key + '_u.bin'] = new Uint8Array(new Float32Array(g.attributes.uv.array).buffer); hasUv = true; }
     ob.mesh.updateMatrix();
-    man.objects.push({ key, name: ob.name, preset: ob.preset, color: ob.color, shade: ob.preset === 'dente' || ob.preset === 'denGen' ? ob.shade : undefined, opacity: ob.opacity, wire: ob.wire, visible: ob.visible, matrix: ob.mesh.matrix.toArray(), hasIndex: !!I, hasCol, hasUv, hasDg, up: hasDg ? ob._dgUp : undefined, tex: hasUv ? ob.texImage : null });
+    man.objects.push({ key, name: ob.name, preset: ob.preset, color: ob.color, shade: ob.preset === 'dente' ? ob.shade : undefined, opacity: ob.opacity, wire: ob.wire, visible: ob.visible, matrix: ob.mesh.matrix.toArray(), hasIndex: !!I, hasCol, hasUv, tex: hasUv ? ob.texImage : null });
   }
   let ii = 0;
   for (const im of S.images.filter(i => imgIds.has(i.id))) {
@@ -3036,8 +2510,7 @@ async function caricaScena(z, info, cart, conVista = true) {
       if (ob.hasUv) g.setAttribute('uv', new THREE.BufferAttribute(arr(ob.key + '_u.bin', Float32Array), 2));
       const o2 = addObject(g, ob.name, { preset: ob.preset, color: ob.color, select: false, hasColor: ob.hasCol });
       Object.assign(o2, { opacity: ob.opacity, wire: ob.wire, visible: ob.visible, texImage: ob.tex && imgMap[ob.tex] ? imgMap[ob.tex].id : null });
-      if (ob.shade) { o2.shade = Object.assign({}, ob.shade); o2._tH = null; }
-      if (ob.hasDg) { const d = arr(ob.key + '_d.bin', Uint8Array); if (d && d.length === o2.mesh.geometry.attributes.position.count) { o2.mesh.geometry.setAttribute('dg', new THREE.BufferAttribute(Float32Array.from(d), 1)); o2._dgUp = ob.up || null; o2._dgPronto = true; } }   /* colorazione denti/gengiva (con le correzioni) di chi ha condiviso */   /* colore denti Vivodent scelto da chi ha condiviso */
+      if (ob.shade) { o2.shade = Object.assign({}, ob.shade); o2._tH = null; }   /* colore denti Vivodent scelto da chi ha condiviso */
       if (cart) o2.cartella = cart;   /* cartella del lavoro (Wax-up 1, Wax-up 2…) */
       o2.mesh.matrix.fromArray(ob.matrix); o2.mesh.matrix.decompose(o2.mesh.position, o2.mesh.quaternion, o2.mesh.scale); o2.mesh.visible = o2.visible;
       buildMaterial(o2);

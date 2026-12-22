@@ -439,7 +439,7 @@ footer .fb{display:flex;align-items:center;gap:14px}
       const url = mappa[img.dataset.foto];
       if (url) { img.src = url; img.hidden = false; const box = img.parentElement.classList.contains("fz") ? img.parentElement : img, ico = box.nextElementSibling; if (ico && ico.classList.contains("ico")) ico.hidden = true; }
       const q = inq[img.dataset.foto];   /* inquadratura: punto da tenere al centro e ingrandimento */
-      if (q) { img.style.objectPosition = q.x + "% " + q.y + "%"; img.style.transformOrigin = q.x + "% " + q.y + "%"; img.style.transform = q.z > 1 ? "scale(" + q.z + ")" : ""; }
+      if (q) { img.style.objectPosition = q.x + "% " + q.y + "%"; img.style.transformOrigin = q.x + "% " + q.y + "%"; img.style.transform = q.z && q.z !== 1 ? "scale(" + q.z + ")" : ""; }
     });
     if (mappa.apertura) document.querySelector(".hpanel .mono").style.display = "none";
   };

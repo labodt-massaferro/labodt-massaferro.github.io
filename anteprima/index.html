@@ -172,10 +172,12 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:16px 24px;justify-content:space-bet
 footer .fb{display:flex;align-items:center;gap:14px}
 /* foto: si vede sempre intera nel riquadro (contain), spostata e ridimensionata come scelto in «Foto del sito» */
 .fz{overflow:hidden;display:block;position:relative}.fz>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}.fz:has(>img[hidden]){display:none}
+.salta{position:absolute;left:-9999px;top:8px;z-index:1000;background:#111;color:#fff;padding:10px 14px;font-weight:700}.salta:focus{left:8px}
 .insta-ok{grid-column:1/-1;padding:22px;background:#fff;border:1px solid #ddd;display:flex;flex-direction:column;gap:14px;align-items:flex-start}.insta-ok p{margin:0;max-width:60ch}
 </style>
 </head>
 <body>
+<a class="salta" href="#inizio">Vai al contenuto</a>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <polygon id="monoP" points="38.3,0 130,0 91.7,180 0,180"/>
@@ -363,8 +365,8 @@ footer .fb{display:flex;align-items:center;gap:14px}
 
 <footer>
   <div class="wrap">
-    <span class="fb"><svg class="mono" viewBox="0 0 130 180" width="30" height="42" aria-hidden="true"><use href="#monoP" fill="#ffffff"/><use href="#monoM" stroke="#111111"/></svg><span>© <span id="anno"></span> <span id="nomeFooter"></span> · P. IVA <span id="piva"></span></span></span>
-    <span>Dispositivi medici su misura · <a href="/privacy/" style="color:inherit">Privacy e cookie</a></span>
+    <span class="fb"><svg class="mono" viewBox="0 0 130 180" width="30" height="42" aria-hidden="true"><use href="#monoP" fill="#ffffff"/><use href="#monoM" stroke="#111111"/></svg><span>© <span id="anno">2026</span> <span id="nomeFooter">Laboratorio Odontotecnico Massaferro Maurizio</span> · Via Maestri del Lavoro d'Italia 25/7, 17024 Finale Ligure (SV) · P. IVA <span id="piva">01046230098</span></span></span>
+    <span>Dispositivi medici su misura, realizzati solo su prescrizione del medico odontoiatra · <a href="/privacy/" style="color:inherit">Privacy e cookie</a></span>
   </div>
 </footer>
 

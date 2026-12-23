@@ -1,0 +1,13 @@
+# File che non devono MAI finire su GitHub (chiavi, password, accessi)
+.clasprc.json
+**/.clasprc.json
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+client_secret*.json
+token*.json
+# file del computer
+.DS_Store
+Thumbs.db

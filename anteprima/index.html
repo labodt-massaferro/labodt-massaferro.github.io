@@ -524,11 +524,15 @@ footer .fb{display:flex;align-items:center;gap:14px}
   $("mappa").href = "https://www.google.com/maps/search/?api=1&query=" + q;
   $("indicazioni").href = "https://www.google.com/maps/dir/?api=1&destination=" + q;
   const anteprima = /claude/.test(location.hostname);
+  /* privacy: la mappa arriva dai server di Google, quindi si carica solo se il visitatore lo chiede */
   if (!anteprima) {
-    const f = document.createElement("iframe");
-    f.title = "Mappa Google"; f.loading = "lazy"; f.referrerPolicy = "no-referrer-when-downgrade";
-    f.src = "https://www.google.com/maps?q=" + q + "&output=embed&hl=it";
-    $("mapbox").appendChild(f);
+    $("mapbox").querySelector(".mapfall").innerHTML = `<div><b>Mappa Google</b><br>La mappa viene caricata dai server di Google. Premendo il pulsante il tuo browser si collega a Google, che può usare i suoi cookie. <a href="/privacy/#mappa">Maggiori informazioni</a><br><button type="button" class="btn primary" id="vediMappa" style="margin-top:14px">Mostra la mappa</button></div>`;
+    $("vediMappa").addEventListener("click", () => {
+      const f = document.createElement("iframe");
+      f.title = "Mappa Google"; f.referrerPolicy = "no-referrer-when-downgrade";
+      f.src = "https://www.google.com/maps?q=" + q + "&output=embed&hl=it";
+      $("mapbox").appendChild(f);
+    });
   }
 
   // social
